@@ -4,7 +4,7 @@ class Clock extends Date{constructor(...args){super(...(args.length?args:['2026-
 async function scenario({preserve=false,previous=null,stocks=[],connections={},coins={configured:false,positions:[]},fx={base:'USD',quote:'KRW',rate:1400,date:'2026-10-05'},warnings=[]}){
  let saved,writing=false;const db={from:table=>{assert.equal(table,'asset_portfolio_daily_snapshots');const q={select:()=>q,eq:(column,value)=>{if(column==='user_id')assert.equal(value,'owner');return q},order:()=>q,limit:()=>q,maybeSingle:async()=>({data:writing?{snapshot_date:saved.snapshot_date}:previous}),insert:s=>{writing=true;saved=s;assert.equal(s.user_id,'owner');return q},update:s=>{writing=true;saved=s;assert.equal(s.user_id,'owner');return q},then:resolve=>resolve({data:[saved]})};return q}};
  const context=vm.createContext({Date:Clock,Map,Set,console,AbortSignal,Deno:{env:{get:()=>''}},loadUpbitAssets:async()=>{if(coins instanceof Error)throw coins;return coins},fetch:async()=>{if(fx instanceof Error)throw fx;return {ok:true,json:async()=>fx}}});
- vm.runInContext(stripTypeScriptTypes(fs.readFileSync('supabase/functions/_shared/asset-history.ts','utf8')).replace(/^import .*;\n/gm,'').replaceAll('export ','')+';globalThis.capture=captureAssetHistory;',context);
+ vm.runInContext(stripTypeScriptTypes(fs.readFileSync('supabase/functions/_shared/asset-history.ts','utf8')).replace(/^import .*;\r?\n/gm,'').replaceAll('export ','')+';globalThis.capture=captureAssetHistory;',context);
  const result=await context.capture(db,'owner',stocks,connections,warnings,{preserveStocks:preserve});assert.equal(result.length,1);return saved;
 }
 (async()=>{

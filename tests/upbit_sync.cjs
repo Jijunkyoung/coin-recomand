@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const {stripTypeScriptTypes}=require('node:module'),{webcrypto}=require('node:crypto');
-const load=p=>stripTypeScriptTypes(fs.readFileSync(p,'utf8')).replace(/^import .*;\n/gm,'').replaceAll('export ','');
+const load=p=>stripTypeScriptTypes(fs.readFileSync(p,'utf8')).replace(/^import .*;\r?\n/gm,'').replaceAll('export ','');
 const ctx=vm.createContext({Date,Map,Set,console});vm.runInContext(load('supabase/functions/_shared/upbit-local.ts')+';globalThis.normalize=localUpbitPositions;globalThis.save=saveLocalUpbit;',ctx);
 const rows=ctx.normalize([{symbol:'KRW',quantity:1000,current_price:1,average_price:1},{symbol:'BTC',quantity:.1,current_price:100000000,average_price:90000000,daily_change_rate:2},{symbol:'OTHER',quantity:2,current_price:null,average_price:null}]);
 assert.equal(rows[0].evaluation_amount,10000000);assert.equal(rows[0].profit_loss,1000000);assert.equal(rows[2].evaluation_amount,null);assert.equal(rows[2].profit_loss,null);

@@ -25,4 +25,5 @@ jobs:
       - name: Check owner authorization and concurrent asset records
         run: |
           node tests/upbit_sync.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node tests/asset_history.cjs
