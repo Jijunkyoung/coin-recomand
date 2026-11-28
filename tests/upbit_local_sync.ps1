@@ -31,6 +31,6 @@ $btc=@($rows|Where-Object {$_.symbol -eq 'BTC'})[0]
 $alt=@($rows|Where-Object {$_.symbol -eq 'ALT'})[0]
 $missing=@($rows|Where-Object {$_.symbol -eq 'MISSING'})[0]
 if([Math]::Abs($btc.quantity-0.011) -gt 0.000000001){throw 'Locked balance omitted'}
-if($alt.current_price -ne 2000 -or $alt.average_price -ne 1000){throw 'BTC quote conversion failed'}
+if($null -eq $alt.current_price -or $null -eq $alt.average_price -or [Math]::Abs($alt.current_price-2000) -gt 0.000001 -or [Math]::Abs($alt.average_price-1000) -gt 0.000001){throw ('BTC quote conversion failed: '+($alt | ConvertTo-Json -Compress))}
 if($null -ne $missing.current_price){throw 'Missing price must not become zero'}
 Write-Host 'PowerShell: syntax, HS512 JWT, private endpoint restriction, locked quantities, quote conversion and missing prices passed'
