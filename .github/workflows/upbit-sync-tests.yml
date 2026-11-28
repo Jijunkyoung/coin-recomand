@@ -1,0 +1,28 @@
+name: Upbit PC sync checks
+on:
+  pull_request:
+    paths:
+      - 'tools/upbit-local-sync/**'
+      - 'tests/upbit*'
+      - 'supabase/functions/**'
+      - 'scripts/package_upbit_sync.py'
+      - '.github/workflows/upbit-sync-tests.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Test Windows PowerShell 5.1 client with synthetic responses
+        shell: powershell
+        run: ./tests/upbit_local_sync.ps1
+      - name: Check owner authorization and concurrent asset records
+        run: |
+          node tests/upbit_sync.cjs
+          node tests/asset_history.cjs

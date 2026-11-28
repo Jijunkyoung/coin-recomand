@@ -115,16 +115,27 @@ function openEmailSettings() {
 function renderUpbitPortfolio(data) {
   const panel = $("#upbitPortfolio"); if (!panel) return;
   if (!data || !window.CoinAuth?.user) { panel.hidden = true; panel.innerHTML = ""; return; }
-  const positions = [...(data.positions || [])].sort((left, right) => Number(right.evaluation_amount || 0) - Number(left.evaluation_amount || 0));
-  const evaluation = positions.reduce((sum, item) => sum + Number(item.evaluation_amount || 0), 0);
-  const profit = positions.filter(item => item.symbol !== "KRW").reduce((sum, item) => sum + Number(item.profit_loss || 0), 0);
-  const coinName = item => altRankings.find(coin => String(coin.symbol).toUpperCase() === String(item.symbol).toUpperCase())?.name || item.name || item.symbol;
-  panel.hidden = false;
-  panel.innerHTML = `<div class="section-head"><div><span class="eyebrow">MY UPBIT PORTFOLIO</span><h2>내 업비트 보유현황</h2></div><div><p>${escapeHTML(new Date(data.synced_at).toLocaleString("ko-KR"))} 기준 · 평가금액순</p><button type="button" class="secondary-button" id="cryptoRestore">누락일 기록 복원</button><button type="button" class="secondary-button" id="cryptoDownloadExcel">자산기록 엑셀 다운로드</button></div></div>
-    <div class="portfolio-summary"><div><span>보유 자산</span><strong>${positions.length}개</strong></div><div><span>총 평가금액</span><strong>₩${fmt(evaluation,0)}</strong></div><div><span>평가손익</span><strong class="price-change ${profit >= 0 ? "up" : "down"}">₩${fmt(profit,0)}</strong></div></div>
-    ${positions.length ? `<div class="portfolio-list">${positions.map(item => `<div class="crypto-portfolio-row"><span><strong>${escapeHTML(coinName(item))}</strong><small>${escapeHTML(item.symbol)} · ${fmt(item.quantity,8)}</small></span><span><small>현재가</small><strong>₩${fmt(item.current_price,4)}</strong></span><span><small>일간 등락률</small><strong class="price-change ${Number(item.daily_change_rate)>=0?"up":"down"}">${pct(item.daily_change_rate)}</strong></span><span><small>평가금액</small><strong>₩${fmt(item.evaluation_amount,0)}</strong></span><span><small>평가손익</small><strong class="price-change ${Number(item.profit_loss)>=0?"up":"down"}">₩${fmt(item.profit_loss,0)} · ${pct(item.profit_rate)}</strong></span></div>`).join("")}</div>` : `<p class="portfolio-empty">조회된 업비트 보유자산이 없습니다.</p>`}`;
+  panel.hidden=false;
+  const install=`<div data-upbit-install-scope><button type="button" class="secondary-button" data-upbit-install>업비트 연결 프로그램 다운로드</button> <a href="upbit-setup.html">발급·설치 순서</a><p data-upbit-install-status class="portfolio-export-status" aria-live="polite"></p></div>`;
+  if(data.setup_required){
+    panel.innerHTML=`<div class="section-head"><div><span class="eyebrow">MY UPBIT PORTFOLIO</span><h2>내 업비트 연결</h2></div><button id="cryptoReload" class="secondary-button">등록상태 다시 조회</button></div><p>토스 동기화를 설치한 Windows PC에서 조회 전용 키를 연결해 주세요. 키는 PC에 암호화 저장하며, 이 로그인 계정에서만 자산을 확인할 수 있습니다.</p>${install}<p id="cryptoSyncStatus" aria-live="polite"></p>`;
+  }else{
+    const positions=[...(data.positions||[])].sort((left,right)=>(right.evaluation_amount??-1)-(left.evaluation_amount??-1));
+    const complete=data.complete!==false,evaluation=complete?positions.reduce((sum,item)=>sum+Number(item.evaluation_amount||0),0):null;
+    const coins=positions.filter(item=>item.symbol!=="KRW"),profit=coins.every(item=>item.profit_loss!=null)?coins.reduce((sum,item)=>sum+Number(item.profit_loss),0):null;
+    const coinName=item=>altRankings.find(coin=>String(coin.symbol).toUpperCase()===String(item.symbol).toUpperCase())?.name||item.name||item.symbol;
+    const local=data.source==="local_pc",observed=data.observed_at||data.synced_at;
+    panel.innerHTML=`<div class="section-head"><div><span class="eyebrow">MY UPBIT PORTFOLIO</span><h2>내 업비트 보유현황</h2></div><div><p>${escapeHTML(observed?new Date(observed).toLocaleString("ko-KR"):"조회시각 미확인")} 기준 · 평가금액순</p><button id="cryptoRefreshPC" class="secondary-button" ${window.CoinAuth.upbitSyncRunning?'disabled':''}>${window.CoinAuth.upbitSyncRunning?"동기화 중…":local?"PC에서 수량·가격 갱신":"수량·가격 갱신"}</button><button id="cryptoReload" class="secondary-button">저장자료 새로고침</button><button id="cryptoRestore" class="secondary-button">누락일 기록 복원</button><button id="cryptoDownloadExcel" class="secondary-button">자산기록 엑셀 다운로드</button></div></div>
+      <div class="portfolio-summary"><div><span>보유 자산</span><strong>${positions.length}개</strong></div><div><span>총 평가금액</span><strong>${evaluation==null?"미확정":"₩"+fmt(evaluation,0)}</strong></div><div><span>평가손익</span><strong>${profit==null?"미확정":"₩"+fmt(profit,0)}</strong></div></div>
+      ${local?'<p class="portfolio-connect-note">매일 07:10 · 설치한 PC가 켜져 있고 로그인되어 있어야 최신 조회가 가능합니다. 다른 PC에서는 저장자료를 확인합니다.</p>':''}
+      ${positions.length?`<div class="portfolio-list">${positions.map(item=>`<div class="crypto-portfolio-row"><span><strong>${escapeHTML(coinName(item))}</strong><small>${escapeHTML(item.symbol)} · ${fmt(item.quantity,8)}</small></span><span><small>현재가</small><strong>₩${fmt(item.current_price,4)}</strong></span><span><small>일간 등락률</small><strong>${pct(item.daily_change_rate)}</strong></span><span><small>평가금액</small><strong>${item.evaluation_amount==null?"미확정":"₩"+fmt(item.evaluation_amount,0)}</strong></span><span><small>평가손익</small><strong>₩${fmt(item.profit_loss,0)} · ${pct(item.profit_rate)}</strong></span></div>`).join('')}</div>`:'<p class="portfolio-empty">조회된 보유자산이 없습니다.</p>'}
+      ${(data.warnings||[]).length?`<p class="portfolio-warning">${escapeHTML(data.warnings.join(' · '))}</p>`:''}${install}<p id="cryptoSyncStatus" class="portfolio-export-status" aria-live="polite"></p>`;
+  }
+  const run=async(button,action)=>{button.disabled=true;const status=$("#cryptoSyncStatus");try{status.textContent="조회 중…";await action();const node=$("#cryptoSyncStatus");if(node)node.textContent="저장된 최신 조회자료를 불러왔습니다.";}catch(error){const node=$("#cryptoSyncStatus");if(node)node.textContent=error.message;}finally{button.disabled=false;}};
+  $("#cryptoReload")?.addEventListener("click",event=>run(event.currentTarget,()=>window.CoinAuth.syncCryptoHoldings({force:true})));
+  $("#cryptoRefreshPC")?.addEventListener("click",event=>run(event.currentTarget,()=>window.CoinAuth.refreshUpbitLocal()));
   $("#cryptoRestore")?.addEventListener("click",()=>window.PortfolioHistory.open());
-  $("#cryptoDownloadExcel")?.addEventListener("click", async event => { const button=event.currentTarget;button.disabled=true;button.textContent="엑셀 생성 중…";try { await window.PortfolioExcel.download();button.textContent="다운로드 완료";}catch(error){button.textContent="다시 다운로드";const message=document.createElement("p");message.className="portfolio-export-status error";message.textContent=error.message;panel.appendChild(message);}finally{button.disabled=false;} });
+  $("#cryptoDownloadExcel")?.addEventListener("click",event=>run(event.currentTarget,()=>window.PortfolioExcel.download()));
 }
 
 function toggleQualityNote(forceOpen) {
