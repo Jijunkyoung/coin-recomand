@@ -29,20 +29,23 @@ function Get-UpbitAccounts([string]$AccessKey,[string]$SecretKey) {
         }
     } finally { $jwt=$null }
     if (-not $response.Content.TrimStart().StartsWith('[')) { throw '업비트 자산 응답 형식이 올바르지 않습니다.' }
-    $rows=@($response.Content | ConvertFrom-Json); if ($response.Content.Trim() -eq '[]') { $rows=@() }
+    $parsed=$response.Content | ConvertFrom-Json
+    $rows=@($parsed); if ($response.Content.Trim() -eq '[]') { $rows=@() }
     return ,$rows
 }
 function Get-UpbitPositions([string]$AccessKey,[string]$SecretKey) {
     $accounts=Get-UpbitAccounts $AccessKey $SecretKey
     foreach($account in $accounts){if(-not $account.currency -or $null -eq (Get-UpbitNumber $account.balance) -or $null -eq (Get-UpbitNumber $account.locked)){throw '업비트 보유수량 응답이 올바르지 않습니다.'}}
     $assets=@($accounts | Where-Object { (Get-UpbitNumber $_.balance)+(Get-UpbitNumber $_.locked) -gt 0 })
-    $available=@{}; foreach ($market in @(Invoke-RestMethod -Uri 'https://api.upbit.com/v1/market/all?isDetails=false' -TimeoutSec 20)) { $available[[string]$market.market]=$true }
+    $markets=Invoke-RestMethod -Uri 'https://api.upbit.com/v1/market/all?isDetails=false' -TimeoutSec 20
+    $available=@{}; foreach ($market in $markets) { $available[[string]$market.market]=$true }
     $wanted=@{}; foreach($key in @('KRW-BTC','KRW-USDT','USDT-BTC')) { if($available.ContainsKey($key)){$wanted[$key]=$true} }
     foreach($asset in $assets) { if($asset.currency -eq 'KRW'){continue}; foreach($quote in @('KRW','BTC','USDT')){$key="$quote-$($asset.currency)";if($available.ContainsKey($key)){$wanted[$key]=$true}} }
     $keys=@($wanted.Keys);$prices=@{}
     for($i=0;$i -lt $keys.Count;$i+=80){
         $last=[Math]::Min($i+79,$keys.Count-1);$query=[Uri]::EscapeDataString(($keys[$i..$last] -join ','))
-        foreach($ticker in @(Invoke-RestMethod -Uri "https://api.upbit.com/v1/ticker?markets=$query" -TimeoutSec 20)){$prices[[string]$ticker.market]=$ticker}
+        $tickers=Invoke-RestMethod -Uri "https://api.upbit.com/v1/ticker?markets=$query" -TimeoutSec 20
+        foreach($ticker in $tickers){$prices[[string]$ticker.market]=$ticker}
     }
     $btc=if($prices.ContainsKey('KRW-BTC')){Get-UpbitNumber $prices['KRW-BTC'].trade_price}else{$null}
     $usdt=if($prices.ContainsKey('KRW-USDT')){Get-UpbitNumber $prices['KRW-USDT'].trade_price}elseif($btc -gt 0 -and $prices.ContainsKey('USDT-BTC')){$btc/(Get-UpbitNumber $prices['USDT-BTC'].trade_price)}else{$null}
