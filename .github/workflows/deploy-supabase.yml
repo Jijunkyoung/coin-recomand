@@ -2,6 +2,11 @@ name: Deploy Supabase backend
 
 on:
   workflow_dispatch:
+    inputs:
+      configure_auth:
+        description: "회원가입 확인메일 SMTP 설정도 다시 적용"
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -43,10 +48,8 @@ jobs:
         run: |
           test -n "$SUPABASE_ACCESS_TOKEN" || { echo "SUPABASE_ACCESS_TOKEN secret is missing"; exit 1; }
           test -n "$SUPABASE_DB_PASSWORD" || { echo "SUPABASE_DB_PASSWORD secret is missing"; exit 1; }
-          test -n "$SMTP_HOST" || { echo "SMTP_HOST secret is missing"; exit 1; }
-          test -n "$SMTP_USERNAME" || { echo "SMTP_USERNAME secret is missing"; exit 1; }
-          test -n "$SMTP_PASSWORD" || { echo "SMTP_PASSWORD secret is missing"; exit 1; }
       - name: Configure Auth confirmation email delivery
+        if: github.event_name == 'workflow_dispatch' && inputs.configure_auth
         run: python scripts/configure_supabase_auth.py
       - name: Resend owner's pending signup confirmation
         if: contains(github.event.head_commit.message, '[resend-auth-email]')

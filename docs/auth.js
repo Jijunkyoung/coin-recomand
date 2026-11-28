@@ -17,6 +17,7 @@
   let portfolioSync = null;
   let upbitPortfolio = null;
   let upbitPortfolioSync = null;
+  let upbitLocalRunning = false;
 
   const escapeHTML = value => String(value ?? "").replace(/[&<>'"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","'":"&#39;",'"':"&quot;"}[c]));
   const local = key => localStorage.getItem(key) || "";
@@ -46,7 +47,7 @@
           <div class="profile-grid"><label class="auth-field">코인 보고서 수신목록<textarea id="profileCoinEmail" rows="3" placeholder="coin@example.com&#10;team@example.com"></textarea></label><label class="auth-field">주식 보고서 수신목록<textarea id="profileStockEmail" rows="3" placeholder="stock@example.com&#10;team@example.com"></textarea></label></div>
           <div class="profile-grid"><label class="auth-field">미국 보유주식<textarea id="profileHoldingsUs" rows="4" placeholder="AAPL|애플&#10;NVDA|엔비디아"></textarea></label><label class="auth-field">국내 보유주식<textarea id="profileHoldingsKr" rows="4" placeholder="005930|삼성전자&#10;000660|SK하이닉스"></textarea></label></div>
           <div class="broker-sync-row"><div><strong>한국투자증권·토스증권 통합 동기화</strong><span id="brokerSyncStatus">주식 페이지에 로그인하면 두 계좌를 자동으로 합쳐 갱신합니다.</span></div><button type="button" id="brokerSyncButton">지금 동기화</button></div>
-          <div class="broker-sync-row"><div><strong>업비트 계좌 자동 동기화</strong><span id="upbitSyncStatus">코인 페이지에 로그인하면 자동으로 갱신합니다.</span></div><button type="button" id="upbitSyncButton">지금 동기화</button></div>
+          <div class="broker-sync-row"><div><strong>업비트 계좌 자동 동기화</strong><span id="upbitSyncStatus">코인 페이지에 로그인하면 저장된 자료를 갱신합니다.</span><a href="upbit-setup.html" target="_blank" rel="noopener">업비트 연결 방법</a></div><button type="button" id="upbitSyncButton">저장자료 새로고침</button></div>
           <label class="auth-field">관심분야</label><div id="profileSectors" class="profile-sectors">${sectors.map(([id,label]) => `<label><input type="checkbox" value="${id}"><span>${label}</span></label>`).join("")}</div>
           <div class="auth-profile-actions"><button type="submit" class="auth-submit">내 설정 저장</button><button type="button" id="logoutButton" class="auth-logout">로그아웃</button></div>
           <p class="auth-help">설정은 로그인한 회원 본인만 읽고 수정할 수 있습니다.</p>
@@ -116,6 +117,7 @@
   }
   async function syncBrokerageHoldings({ force = false } = {}) {
     if (!client || !user) throw new Error("로그인이 필요합니다.");
+    const requestedUser=user.id;
     if (!document.body.dataset.stockMarket && !force) return null;
     const cached = cachedPortfolio();
     if (cached) { portfolio = cached; dispatchPortfolio(); }
@@ -126,6 +128,7 @@
     setBrokerStatus("연결된 주식 계좌를 불러오는 중입니다.");
     portfolioSync = (async () => {
       const { data, error } = await client.functions.invoke("kis-portfolio", { body: {} });
+      if(user?.id!==requestedUser)throw new Error("로그인 계정이 변경되었습니다. 다시 조회해 주세요.");
       if (error) throw new Error(await functionErrorMessage(error));
       if (data?.error) throw new Error(data.error);
       portfolio = data;
@@ -142,6 +145,7 @@
   }
   async function syncCryptoHoldings({ force = false } = {}) {
     if (!client || !user) throw new Error("로그인이 필요합니다.");
+    const requestedUser=user.id;
     if (!document.querySelector("#upbitPortfolio") && !force) return null;
     let cached = null; try { cached = JSON.parse(sessionStorage.getItem(upbitCacheKey()) || "null"); } catch { /* ignore invalid cache */ }
     if (cached) { upbitPortfolio = cached; dispatchUpbitPortfolio(); }
@@ -151,13 +155,32 @@
     if (upbitPortfolioSync) return upbitPortfolioSync;
     setUpbitStatus("업비트 계좌를 불러오는 중입니다.");
     upbitPortfolioSync = (async () => {
-      const { data, error } = await client.functions.invoke("upbit-portfolio", { body: {} });
+      const { data, error } = await withTimeout(client.functions.invoke("upbit-portfolio", { body: {} }));
+      if(user?.id!==requestedUser)throw new Error("로그인 계정이 변경되었습니다. 다시 조회해 주세요.");
       if (error) throw new Error(await functionErrorMessage(error));
       if (data?.error) throw new Error(data.error);
-      upbitPortfolio = data; sessionStorage.setItem(upbitCacheKey(), JSON.stringify(data)); dispatchUpbitPortfolio();
-      setUpbitStatus(`${new Date(data.synced_at).toLocaleString("ko-KR")} 동기화 완료`); return data;
+      upbitPortfolio = data; try{sessionStorage.setItem(upbitCacheKey(), JSON.stringify(data));}catch{} dispatchUpbitPortfolio();
+      setUpbitStatus(data.setup_required?"업비트 PC 연결을 먼저 완료해 주세요.":`${new Date(data.synced_at).toLocaleString("ko-KR")} 조회자료`); return data;
     })().catch(error => { setUpbitStatus(error.message, true); throw error; }).finally(() => { upbitPortfolioSync = null; });
     return upbitPortfolioSync;
+  }
+  async function refreshUpbitLocal(){
+    if(!user)throw new Error("로그인이 필요합니다.");
+    if(upbitLocalRunning)throw new Error("업비트 PC 동기화가 진행 중입니다.");
+    if(upbitPortfolio?.source!=="local_pc")return await syncCryptoHoldings({force:true});
+    const requestedUser=user.id,before=Date.parse(upbitPortfolio.synced_at||"");upbitLocalRunning=true;
+    try{
+      window.location.href="coin-upbit-sync://run";
+      setUpbitStatus("설치한 PC에서 프로그램 실행을 허용해 주세요. 최신 잔고를 기다리고 있습니다.");
+      const until=Date.now()+120000;
+      while(Date.now()<until){
+        await new Promise(resolve=>setTimeout(resolve,5000));
+        if(user?.id!==requestedUser)throw new Error("로그인이 변경되어 동기화를 중단했습니다.");
+        const data=await syncCryptoHoldings({force:true});
+        if(data.synced_at&&Date.parse(data.synced_at)>before)return data;
+      }
+      throw new Error("PC 동기화를 확인하지 못했습니다. 설치한 PC에서 sync-upbit-now.cmd를 실행해 주세요. 기존 기록은 유지됩니다.");
+    }finally{upbitLocalRunning=false;dispatchUpbitPortfolio();}
   }
   function setUpbitStatus(message, error = false) { const node = $("#upbitSyncStatus"); if (!node) return; node.textContent = message; node.classList.toggle("error", error); }
   function renderProfile() {
@@ -181,7 +204,9 @@
   }
   async function loadProfile() {
     if (!client || !user) return;
+    const requestedUser=user.id;
     const { data, error } = await client.from("user_preferences").select("holdings_us,holdings_kr,sector_ids,coin_email,stock_email").eq("user_id", user.id).maybeSingle();
+    if(user?.id!==requestedUser)return;
     if (error) { status(`회원 설정을 불러오지 못했습니다: ${error.message}`, true); return; }
     profile = data || defaultProfile(); syncLocal(profile); renderProfile();
     window.dispatchEvent(new CustomEvent("coin-auth-change", { detail: { user, profile } }));
@@ -220,7 +245,7 @@
     if (data?.error) throw new Error(data.error);
     return data;
   }
-  window.CoinAuth = { restoreAssets, assetExport, stockChart, coinChart: body => stockChart(body, "coin_chart"), tossSyncStatus, configured, get user() { return user; }, get profile() { return profile; }, get portfolio() { return portfolio; }, get upbitPortfolio() { return upbitPortfolio; }, savePreferences, syncBrokerageHoldings, syncCryptoHoldings, open: openDialog };
+  window.CoinAuth = { get upbitSyncRunning(){return upbitLocalRunning;}, refreshUpbitLocal, restoreAssets, assetExport, stockChart, coinChart: body => stockChart(body, "coin_chart"), tossSyncStatus, configured, get user() { return user; }, get profile() { return profile; }, get portfolio() { return portfolio; }, get upbitPortfolio() { return upbitPortfolio; }, savePreferences, syncBrokerageHoldings, syncCryptoHoldings, open: openDialog };
   renderActions();
   $("#authClose").addEventListener("click", () => dialog.close()); dialog.addEventListener("click", e => { if (e.target === dialog) dialog.close(); });
   document.querySelectorAll("[data-auth-mode]").forEach(b => b.addEventListener("click", () => showMode(b.dataset.authMode)));
@@ -232,6 +257,6 @@
   $("#upbitSyncButton").addEventListener("click", async event => { const button=event.currentTarget; button.disabled=true; try { await syncCryptoHoldings({force:true}); status("업비트 보유현황을 갱신했습니다."); } catch(error) { status(error.message,true); } finally { button.disabled=false; } });
   if (client) {
     client.auth.getSession().then(({ data }) => { user = data.session?.user || null; renderActions(); if (user) loadProfile(); });
-    client.auth.onAuthStateChange((_event, session) => { user = session?.user || null; profile = user ? profile : null; portfolio = user ? portfolio : null; upbitPortfolio = user ? upbitPortfolio : null; renderActions(); if (user) setTimeout(loadProfile, 0); window.dispatchEvent(new CustomEvent("coin-auth-change", { detail: { user, profile } })); if(!user)dispatchUpbitPortfolio(); });
+    client.auth.onAuthStateChange((_event, session) => { const next=session?.user||null,changed=user?.id!==next?.id;if(changed){profile=null;portfolio=null;upbitPortfolio=null;} user=next; renderActions(); if (user) setTimeout(loadProfile, 0); window.dispatchEvent(new CustomEvent("coin-auth-change", { detail: { user, profile } })); if(changed){dispatchUpbitPortfolio();dispatchPortfolio();} });
   }
 })();

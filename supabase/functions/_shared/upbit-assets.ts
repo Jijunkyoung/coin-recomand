@@ -25,7 +25,12 @@ async function upbitFetch(path: string, authorization = "") {
   return data;
 }
 
-export async function loadUpbitAssets() {
+export async function loadUpbitAssets(db?: any, userId?: string): Promise<{configured:boolean;positions:Array<Record<string,any>>;complete?:boolean;warnings?:string[];source?:string;observed_at?:string;synced_at?:string}> {
+  if(db && userId){
+    const {data,error}=await db.from("upbit_local_sync_state").select("positions,complete,warnings,observed_at,synced_at").eq("user_id",userId).maybeSingle();
+    if(error)throw new Error("업비트 PC 동기화 자료를 읽지 못했습니다.");
+    if(data){const warnings=[...(data.warnings||[])];if(Date.now()-Date.parse(data.observed_at)>24*3600000)warnings.push("PC의 이전 조회자료입니다. 설치한 PC에서 동기화해 주세요.");return {configured:true,positions:data.positions||[],complete:data.complete!==false,warnings,source:"local_pc",observed_at:data.observed_at,synced_at:data.synced_at};}
+  }
   const accessKey = env("UPBIT_ACCESS_KEY"), secretKey = env("UPBIT_SECRET_KEY");
   if (!accessKey && !secretKey) return { configured: false, positions: [] };
   if (!accessKey || !secretKey) throw new Error("업비트 조회 전용 API 키를 모두 등록해 주세요.");
@@ -45,5 +50,5 @@ export async function loadUpbitAssets() {
       profit_rate: cost > 0 ? (amount / cost - 1) * 100 : null,
       daily_change_rate: symbol === "KRW" ? 0 : Number(ticker?.signed_change_rate || 0) * 100, currency: "KRW" };
   }).sort((a, b) => b.evaluation_amount - a.evaluation_amount);
-  return { configured: true, positions };
+  return { configured: true, positions,complete:true,warnings:[],source:"direct",observed_at:new Date().toISOString(),synced_at:new Date().toISOString() };
 }

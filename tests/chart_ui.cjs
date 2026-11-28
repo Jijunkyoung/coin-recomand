@@ -26,7 +26,12 @@ const tick=()=>new Promise(resolve=>setTimeout(resolve,15));
    assert.equal(panel.querySelector('[role="meter"]'),null,'missing sentiment is not zero or neutral');
    assert.match(panel.querySelector('.stock-sentiment-score').textContent,/미수집/);
   }
-  if(name==='index.html')vm.runInContext("openDetailChart({symbol:'BTC',market:'KRW-BTC',name:'BTC',price:100})",context);
+  if(name==='index.html'){
+   window.CoinAuth.user={id:'owner'};context.upbitFixture={source:'local_pc',configured:true,complete:false,observed_at:'2026-11-28T00:10:00Z',synced_at:'2026-11-28T00:10:00Z',positions:[{symbol:'UNKNOWN',quantity:1,current_price:null,evaluation_amount:null,profit_loss:null},{symbol:'BTC',quantity:1,current_price:100,evaluation_amount:100,profit_loss:10}]};
+   vm.runInContext('renderUpbitPortfolio(upbitFixture)',context);assert.match(document.querySelector('#upbitPortfolio').textContent,/미확정/);assert.match(document.querySelector('.crypto-portfolio-row').textContent,/BTC/);
+   window.CoinAuth.user=null;vm.runInContext('renderUpbitPortfolio(upbitFixture)',context);assert.equal(document.querySelector('#upbitPortfolio').hidden,true);
+   vm.runInContext("openDetailChart({symbol:'BTC',market:'KRW-BTC',name:'BTC',price:100})",context);
+  }
   else{
    const market=name.startsWith('kr')?'kr':'us';context.sample={positions:[{broker:'toss',market,symbol:market==='kr'?'005930':'AAPL',name:'테스트종목',quantity:3,current_price:100,evaluation_amount:300,profit_loss:5,currency:market==='kr'?'KRW':'USD'}],synced_at:'2026-10-06T00:00:00Z',connections:{toss:{source:'direct',configured:true,ok:true}}};
    vm.runInContext('renderPortfolio(sample)',context);document.querySelector('#portfolioRefresh').click();await tick();assert.equal(refreshes,1);

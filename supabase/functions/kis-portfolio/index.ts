@@ -2,6 +2,7 @@ import { stockChart, coinChart } from "./stock-chart.ts";
 import { prepareRestore, saveRestore } from "./asset-restore.ts";
 import { captureAssetHistory } from "../_shared/asset-history.ts";
 import { createReport } from "../_shared/portfolio-report.js";
+import { saveLocalUpbit } from "../_shared/upbit-local.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const corsHeaders = {
@@ -258,6 +259,17 @@ Deno.serve(async (request) => {
     const schedulerSecret = env("KIS_SCHEDULER_KEY"), requestApiKey = request.headers.get("apikey") || "", serverAdminKey = adminKey();
     if (!serverAdminKey) throw new Error("Supabase 서버 인증값이 설정되지 않았습니다.");
     const supabase = createClient(env("SUPABASE_URL"), serverAdminKey);
+
+    if(body.action === "upload_upbit_positions"){
+      const expected=env("UPBIT_LOCAL_SYNC_KEY")||env("TOSS_LOCAL_SYNC_KEY");
+      if(!await sameSecret(expected,request.headers.get("x-upbit-local-sync-key")||""))return new Response(JSON.stringify({error:"업비트 PC 동기화 인증값이 올바르지 않습니다."}),{status:403,headers:{...corsHeaders,"content-type":"application/json"}});
+      if(!ownerId)return new Response(JSON.stringify({error:"계좌 소유자 ID 설정이 필요합니다."}),{status:403,headers:{...corsHeaders,"content-type":"application/json"}});
+      const result=await saveLocalUpbit(supabase,ownerId,body);
+      let historyWarning=null;
+      try{await captureAssetHistory(supabase,ownerId,[],{},[],{preserveStocks:true});}
+      catch(error){historyWarning=error instanceof Error?error.message:"통합 자산기록 저장 실패";}
+      return new Response(JSON.stringify({ok:true,positions_count:result.positions.length,synced_at:result.synced_at,complete:result.complete,warnings:result.warnings,history_warning:historyWarning}),{headers:{...corsHeaders,"content-type":"application/json","cache-control":"no-store"}});
+    }
 
     if (body.action === "upload_toss_positions") {
       const allowed = await sameSecret(env("TOSS_LOCAL_SYNC_KEY"), request.headers.get("x-toss-local-sync-key") || "");
