@@ -2,6 +2,22 @@
   "use strict";
   const NS="http://schemas.openxmlformats.org/spreadsheetml/2006/main",CNS="http://schemas.openxmlformats.org/drawingml/2006/chart";
   const MIME="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  async function within(promise,ms,message){
+    let timer;
+    try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(message)),ms);})]);}
+    finally{clearTimeout(timer);}
+  }
+  async function loadTemplate(){
+    // The alternate dashboard domain relays public data/*.json, but not XLSX
+    // asset paths. Decode the exact same public template inside the browser.
+    const response=await fetch("data/portfolio-excel-template.json?v=20261128-1",{cache:"no-store"});
+    if(!response.ok)throw new Error(`엑셀 양식을 불러오지 못했습니다. (HTTP ${response.status}) 새로고침 후 다시 시도해 주세요.`);
+    let template;
+    try{template=await response.json();}catch{throw new Error("엑셀 양식 응답이 올바르지 않습니다. 새로고침 후 다시 시도해 주세요.");}
+    if(template.schema_version!==1||template.encoding!=="base64"||typeof template.content!=="string"||!/^UEs[A-Za-z0-9+/]*={0,2}$/.test(template.content)||template.content.length>2000000)throw new Error("엑셀 양식 데이터가 올바르지 않습니다.");
+    try{return await window.JSZip.loadAsync(template.content,{base64:true});}
+    catch{throw new Error("엑셀 양식 압축파일을 읽지 못했습니다. 새로고침 후 다시 시도해 주세요.");}
+  }
   const parse=text=>{const d=new DOMParser().parseFromString(text,"application/xml");if(d.querySelector("parsererror"))throw new Error("엑셀 양식을 읽지 못했습니다.");return d;};
   const xml=d=>new XMLSerializer().serializeToString(d);
   function writeCell(d,c,value){
@@ -36,8 +52,7 @@
   async function createBlob(portfolio){
     if(!window.JSZip)throw new Error("엑셀 생성 모듈을 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.");
     const {createReport}=await import("./portfolio-report.js?v=20261006-4"),report=createReport(portfolio);
-    const response=await fetch("assets/stock-portfolio-history-template.xlsx?v=20261006-2",{cache:"no-store"});if(!response.ok)throw new Error("엑셀 양식을 불러오지 못했습니다.");
-    const zip=await window.JSZip.loadAsync(await response.arrayBuffer());
+    const zip=await within(loadTemplate(),15000,"엑셀 양식 조회 시간이 초과됐습니다. 잠시 후 다시 다운로드해 주세요.");
     const summary=parse(await zip.file("xl/worksheets/sheet1.xml").async("string"));
     for(const item of report.summary){const cell=[...summary.getElementsByTagNameNS(NS,"c")].find(c=>c.getAttribute("r")===item.ref);if(!cell)throw new Error("엑셀 요약 양식이 올바르지 않습니다.");writeCell(summary,cell,item);}
     zip.file("xl/worksheets/sheet1.xml",xml(summary));
@@ -49,7 +64,7 @@
   }
   async function download(portfolio){
     // Download always reads the complete owner history, including after a page reload.
-    if(window.CoinAuth?.user&&window.CoinAuth.assetExport)portfolio=await window.CoinAuth.assetExport();
+    if(window.CoinAuth?.user&&window.CoinAuth.assetExport)portfolio=await within(window.CoinAuth.assetExport(),30000,"자산 기록 조회 시간이 초과됐습니다. 잠시 후 다시 다운로드해 주세요.");
     const {blob,report}=await createBlob(portfolio),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=`portfolio-history-${report.date}.xlsx`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);return {days:report.days,records:report.records};
   }
   window.PortfolioExcel={download,createBlob};
