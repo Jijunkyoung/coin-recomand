@@ -30,6 +30,13 @@ const tick=()=>new Promise(resolve=>setTimeout(resolve,15));
   else{
    const market=name.startsWith('kr')?'kr':'us';context.sample={positions:[{broker:'toss',market,symbol:market==='kr'?'005930':'AAPL',name:'테스트종목',quantity:3,current_price:100,evaluation_amount:300,profit_loss:5,currency:market==='kr'?'KRW':'USD'}],synced_at:'2026-10-06T00:00:00Z',connections:{toss:{source:'direct',configured:true,ok:true}}};
    vm.runInContext('renderPortfolio(sample)',context);document.querySelector('#portfolioRefresh').click();await tick();assert.equal(refreshes,1);
+   window.PortfolioExcel={download:async()=>{throw new Error('엑셀 양식 조회 실패');}};
+   document.querySelector('#portfolioDownloadExcel').click();await tick();
+   assert.equal(document.querySelector('#portfolioDownloadExcel').disabled,false,'export failure restores the download button');
+   assert.match(document.querySelector('#portfolioExportStatus').textContent,/엑셀 양식 조회 실패/);
+   window.PortfolioExcel.download=async()=>({days:2,records:3});
+   document.querySelector('#portfolioDownloadExcel').click();await tick();
+   assert.match(document.querySelector('#portfolioExportStatus').textContent,/2일 · 3개/);
    document.querySelector('[data-position]').click();
   }
   await tick();assert.equal(document.querySelector('#detailChart').hidden,false);assert.equal(document.querySelector('#'+(name==='index.html'?'chartDialog':'stockChartDialog')).open,true);

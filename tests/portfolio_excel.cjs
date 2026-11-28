@@ -1,6 +1,11 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const {parseHTML,DOMParser}=require('linkedom');
 const JSZip=require('../docs/vendor/jszip.min.js');
+const {createHash}=require('node:crypto');
+const template=JSON.parse(fs.readFileSync('docs/data/portfolio-excel-template.json','utf8'));
+const templateBytes=Buffer.from(template.content,'base64');
+assert.deepEqual(templateBytes,fs.readFileSync('docs/assets/stock-portfolio-history-template.xlsx'));
+assert.equal(template.sha256,createHash('sha256').update(templateBytes).digest('hex'));
 const {stripTypeScriptTypes}=require('node:module');
 const code=fs.readFileSync('docs/portfolio-report.js','utf8');
 assert.equal(code,fs.readFileSync('supabase/functions/_shared/portfolio-report.js','utf8'));
@@ -16,7 +21,13 @@ assert.throws(()=>ctx.createReport({history:[]}),/기록/);
 const {window}=parseHTML('<html><body></body></html>');
 window.JSZip=JSZip;
 class TestDOMParser { parseFromString(text,type){const d=new DOMParser().parseFromString(text,type);for(const el of [d,...d.querySelectorAll('*')])el.getElementsByTagNameNS=function(ns,name){return [...this.querySelectorAll('*')].filter(e=>e.tagName===name||e.tagName.endsWith(':'+name))};return d;} }
-const context=vm.createContext({window,document:window.document,DOMParser:TestDOMParser,XMLSerializer:class{serializeToString(d){return d.toString()}},URL,setTimeout,Blob,console,fetch:async()=>({ok:true,arrayBuffer:async()=>fs.readFileSync('docs/assets/stock-portfolio-history-template.xlsx')})});
+const templateRequests=[];
+const context=vm.createContext({window,document:window.document,DOMParser:TestDOMParser,XMLSerializer:class{serializeToString(d){return d.toString()}},URL,setTimeout,clearTimeout,Blob,console,fetch:async url=>{
+ templateRequests.push(url);
+ // Reproduce the alternate domain: binary asset paths are unavailable.
+ if(!url.startsWith('data/portfolio-excel-template.json'))return {ok:false,status:404};
+ return {ok:true,status:200,json:async()=>template};
+}});
 const exporter=fs.readFileSync('docs/portfolio-export.js','utf8').replace(/await import\("\.\/portfolio-report\.js\?v=[^"]+"\)/,'({createReport:globalThis.createReport})');
 context.createReport=ctx.createReport;vm.runInContext(exporter,context);
 (async()=>{
@@ -28,5 +39,16 @@ context.createReport=ctx.createReport;vm.runInContext(exporter,context);
   const small=await window.PortfolioExcel.createBlob({asset_history:[{snapshot_date:'2026-10-06',positions:assets,fx_rate:1400,fx_date:'2026-10-05',complete:true,warnings:[]}]});fs.writeFileSync('/tmp/daily-asset-excel-20261006/test/report-small.json',JSON.stringify(small.report));fs.writeFileSync('/tmp/daily-asset-excel-20261006/test/browser-small.xlsx',Buffer.from(await small.blob.arrayBuffer()));
  let freshReads=0;window.CoinAuth={user:{id:'owner'},assetExport:async ()=>{freshReads++;return data;}};
  const downloaded=await window.PortfolioExcel.download({history:[data.asset_history[0]]});assert.equal(freshReads,1);assert.equal(downloaded.records,10980);
+ assert(templateRequests.every(url=>url.startsWith('data/portfolio-excel-template.json')),'browser export uses a relay-supported JSON path');
+ context.fetch=async()=>({ok:false,status:404});
+ await assert.rejects(window.PortfolioExcel.createBlob(data),/HTTP 404/);
+ context.fetch=async()=>({ok:true,json:async()=>{throw new Error('HTML response');}});
+ await assert.rejects(window.PortfolioExcel.createBlob(data),/応答|응답/);
+ context.fetch=async()=>({ok:true,json:async()=>({schema_version:1,encoding:'base64',content:'not an xlsx'})});
+ await assert.rejects(window.PortfolioExcel.createBlob(data),/데이터가 올바르지/);
+ window.CoinAuth.assetExport=()=>new Promise(()=>{});
+ context.setTimeout=(fn,ms)=>setTimeout(fn,ms===30000?5:ms);
+ await assert.rejects(window.PortfolioExcel.download(),/자산 기록 조회 시간이 초과/);
   console.log('Excel: 10,980 records retained; currency totals, missing/zero values, date merge, native chart caches and table resizing passed.');
+ console.log('Relay export: exact template bytes, JSON-only asset loading, HTTP/format failures and hung history request recovery passed.');
 })().catch(e=>{console.error(e);process.exitCode=1});
