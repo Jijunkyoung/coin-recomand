@@ -1,12 +1,10 @@
 // Full listing directory and bounded, on-demand quotes. No account data is sent
 // to the directory or written into public analysis results.
-(() => {
+window.StockLookup = { create: function (root, market, openLookup) {
   'use strict';
-  const market = document.body.dataset.stockMarket;
-  const form = document.querySelector('#stockSearchForm');
-  if (!form) return;
-  const input = document.querySelector('#stockSearchInput'), result = document.querySelector('#stockSearchResult');
-  const status = document.querySelector('#stockSearchStatus'), watch = document.querySelector('#stockWatchlist');
+  const form = root.querySelector('#stockSearchForm');
+  const input = root.querySelector('#stockSearchInput'), result = root.querySelector('#stockSearchResult');
+  const status = root.querySelector('#stockSearchStatus'), watch = root.querySelector('#stockWatchlist');
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const norm = value => String(value || '').toLowerCase().replace(/\s+/g, '');
   const number = value => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)) ? Number(value) : null;
@@ -142,12 +140,12 @@
     watch.querySelector('[data-watch-refresh]').addEventListener('click',()=>refreshWatch(true));
   }
   async function refreshWatch(force=false) {
-    if(watchBusy||document.visibilityState==='hidden')return;
+    if(watchBusy||!root.isConnected||document.visibilityState==='hidden')return;
     const items=watchItems();if(!items.length)return;watchBusy=true;drawWatch();let success=0,failed=0;
     const batch=force?items.slice(0,100):[...items.slice(watchCursor),...items.slice(0,watchCursor)].slice(0,5);
     if(!force)watchCursor=(watchCursor+batch.length)%items.length;
     for(const item of batch) {
-      if(document.visibilityState==='hidden')break;
+      if(!root.isConnected||document.visibilityState==='hidden')break;
       try{await quote(item,force);success++;}catch{failed++;}
       await new Promise(resolve=>setTimeout(resolve,300));
     }
@@ -161,10 +159,10 @@
   window.addEventListener('stock-favorites-change',()=>{drawWatch();refreshWatch();});
   window.addEventListener('coin-auth-change',()=>{drawWatch();});
   window.addEventListener('kis-portfolio-sync',()=>{drawWatch();refreshWatch();});
-  setInterval(()=>{refreshWatch();if(current&&document.visibilityState!=='hidden')select(current);},300000);
+  setInterval(()=>{refreshWatch();if(root.isConnected&&current&&document.visibilityState!=='hidden')select(current);},300000);
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='hidden')refreshWatch();});
-  window.StockLookup={bind(options){getReport=options.getReport;openChart=options.openChart;loadDirectory().then(()=>refreshWatch()).catch(()=>{});},
-    search(query){window.StockWorkbench?.openLookup();input.value=query;form.scrollIntoView?.({behavior:'smooth',block:'center'});input.focus();return search(query);},
-    recent:()=>[...recent.values()],analyze,refreshWatch};
   drawWatch();
-})();
+  return {bind(options){getReport=options.getReport;openChart=options.openChart;loadDirectory().then(()=>refreshWatch()).catch(()=>{});},
+    search(query){openLookup();input.value=query;form.scrollIntoView?.({behavior:'smooth',block:'center'});input.focus();return search(query);},
+    recent:()=>[...recent.values()],analyze,refreshWatch};
+}};

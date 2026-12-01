@@ -48,3 +48,14 @@
 @media(max-width:600px){.lookup-results button{align-items:flex-start;flex-direction:column;gap:4px}.lookup-actions button{flex:1}}
 .stock-individual-search[hidden],.wb-pane[hidden]{display:none}
 .stock-individual-search .alt-search-head{margin-top:4px}.stock-individual-search h3{margin:6px 0 0;font-size:1.1rem}
+
+.stock-overview-head { margin-bottom: 12px; }
+.stock-market-picker { display: inline-flex; flex-shrink: 0; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 9px; }
+.stock-market-picker button {
+  min-width: 49px; min-height: 34px; padding: 4px 9px; border: 1px solid transparent; border-radius: 6px;
+  background: transparent; color: var(--muted); font: inherit; font-size: .8rem; font-weight: 700; cursor: pointer;
+}
+.stock-market-picker button:hover,
+.stock-market-picker button[aria-pressed="true"] { background: rgba(77, 141, 255, .16); color: var(--text); }
+.stock-market-picker button[aria-pressed="true"] { border-color: #5277ad; }
+.stock-market-caption { margin: 4px 0 0; color: var(--muted); font-size: .8rem; }

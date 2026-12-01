@@ -20,7 +20,7 @@ from urllib.request import Request, urlopen
 DEFAULT_PROJECT = "coin-recomand-jijunkyoung"
 SUPABASE_REF = "pgtxtnggjqaysjhtdepz"
 REQUIRED_FILES = (
-    "index.html", "us-stocks.html", "kr-stocks.html", "research.html",
+    "index.html", "stocks.html", "us-stocks.html", "kr-stocks.html", "research.html",
     "data/latest.json", "data/stocks-us.json", "data/stocks-kr.json",
     "supabase-runtime-config.js",
 )
@@ -88,7 +88,7 @@ def allow_login_redirects(site_url: str, token: str) -> None:
     if not re.fullmatch(r"https://[a-z0-9-]+\.pages\.dev", site_url):
         raise ValueError("로그인 복귀 주소는 확인된 Cloudflare Pages 프로젝트 주소여야 합니다.")
     # Exact production paths only, including Pages' extensionless HTML redirects.
-    paths = ("", "/", "/index.html", "/index", "/us-stocks.html", "/us-stocks", "/kr-stocks.html", "/kr-stocks", "/research.html", "/research")
+    paths = ("", "/", "/index.html", "/index", "/stocks.html", "/stocks", "/us-stocks.html", "/us-stocks", "/kr-stocks.html", "/kr-stocks", "/research.html", "/research")
     try:
         current = request_json(url, token)
         raw = current.get("uri_allow_list") or ""
@@ -149,7 +149,7 @@ def unpack(archive: Path, site: Path) -> None:
 
 def verify(site: Path, site_url: str) -> None:
     # Check generated public files byte-for-byte; never fetch private account APIs.
-    files = ("index.html", "us-stocks.html", "data/latest.json", "data/stocks-us.json", "data/stocks-kr.json", "supabase-runtime-config.js")
+    files = ("index.html", "stocks.html", "data/latest.json", "data/stocks-us.json", "data/stocks-kr.json", "supabase-runtime-config.js")
     for attempt in range(6):
         try:
             for name in files:
@@ -195,7 +195,7 @@ def main() -> None:
         verify(site, site_url)
         if env.get("GITHUB_STEP_SUMMARY"):
             with open(env["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
-                stream.write(f"## Cloudflare 대시보드 동기화 완료\n\n[대시보드 열기]({site_url})\n\n[미국주식]({site_url}/us-stocks.html) · [국내주식]({site_url}/kr-stocks.html)\n\n이번 실행에서 생성한 분석자료와 공개 로그인 설정의 일치를 확인했습니다.\n")
+                stream.write(f"## Cloudflare 대시보드 동기화 완료\n\n[대시보드 열기]({site_url})\n\n[주식]({site_url}/stocks.html)\n\n이번 실행에서 생성한 분석자료와 공개 로그인 설정의 일치를 확인했습니다.\n")
         print(f"Cloudflare 대시보드 동기화 확인 완료: {site_url}")
 
 

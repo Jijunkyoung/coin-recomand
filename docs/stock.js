@@ -1,12 +1,24 @@
 const $ = (selector, root = document) => root.querySelector(selector);
-const market = document.body.dataset.stockMarket;
+const marketLabels = { kr: "국내", us: "미국" };
+const marketPickers = [...document.querySelectorAll("[data-market-card]")];
+const marketPreferences = "stock-card-markets-v1";
+const requestedMarket = new URLSearchParams(window.location.search).get("market");
+let savedMarkets = {};
+try { savedMarkets = JSON.parse(localStorage.getItem(marketPreferences)) || {}; } catch {}
+const cardMarkets = Object.fromEntries(marketPickers.map(({ dataset: { marketCard } }) => [
+  marketCard, ["kr", "us"].includes(requestedMarket) ? requestedMarket : savedMarkets[marketCard] === "us" ? "us" : "kr",
+]));
+let market = cardMarkets.overview;
+const marketReports = new Map();
+let portfolio = window.CoinAuth?.portfolio;
+let detailMarket;
 let report = null, detailStock = null, detailDays = 30, detailZoom = null, detailPlot = null, detailFrame = null, detailHoverIndex = null;
 let detailHistory = [], detailInterval = "1d", detailRequest = 0, manualRefreshRunning = false;
 const sectorFallback = [{id:"defense",label:"방산"},{id:"semiconductor",label:"반도체"},{id:"energy",label:"에너지"},{id:"ai_platform",label:"AI·플랫폼"},{id:"mobility",label:"자동차·모빌리티"},{id:"bio",label:"바이오·헬스케어"},{id:"finance",label:"금융"},{id:"consumer",label:"소비·유통"},{id:"shipbuilding",label:"조선·기계"}];
 const escapeHTML = value => String(value ?? "").replace(/[&<>'"]/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;","'":"&#39;",'"':"&quot;"}[char]));
 const fmt = (value, digits = 2) => value == null || !Number.isFinite(Number(value)) ? "—" : Intl.NumberFormat("ko-KR", {maximumFractionDigits:digits}).format(Number(value));
 const pct = value => value == null ? "—" : `${Number(value) > 0 ? "+" : ""}${fmt(value, 1)}%`;
-const currency = value => (report?.currency || (market === "us" ? "USD" : "KRW")) === "USD" ? `$${fmt(value, 2)}` : `₩${fmt(value, 0)}`;
+const currency = (value, stockMarket) => stockMarket === "us" ? `$${fmt(value, 2)}` : `₩${fmt(value, 0)}`;
 const metric = (label, value) => `<div><span>${label}</span><strong>${value}</strong></div>`;
 
 function drawLine(canvas, values, color = "#31d8c5") {
@@ -24,19 +36,14 @@ function macd(values){const fast=ema(values,12),slow=ema(values,26),line=values.
 function bands(values, period=20){const middle=Array(values.length).fill(null),upper=[...middle],lower=[...middle];for(let i=period-1;i<values.length;i++){const part=values.slice(i-period+1,i+1),avg=part.reduce((a,b)=>a+b,0)/period,sd=Math.sqrt(part.reduce((s,v)=>s+(v-avg)**2,0)/period);middle[i]=avg;upper[i]=avg+2*sd;lower[i]=avg-2*sd}return{middle,upper,lower}}
 
 function decisionClass(value){return value==="분할매수 후보"?"buy":value==="보류"?"hold":"watch"}
-function renderCard(stock, index) {
+function renderCard(stock, index, stockMarket) {
   const card=document.createElement("article"); card.className="coin-card stock-card clickable-card"; card.tabIndex=0; card.setAttribute("role","button");
-  card.innerHTML=`<div class="coin-top"><div><span class="rank">#${index+1}</span><h3>${escapeHTML(stock.name)}</h3><p class="ticker">${escapeHTML(stock.symbol)} · ${currency(stock.price)} <span class="price-change ${Number(stock.return_1d)>=0?"up":"down"}">${pct(stock.return_1d)}</span></p></div><span class="decision ${decisionClass(stock.decision)}">${escapeHTML(stock.decision)}</span></div><div class="coin-score"><strong>${stock.score}</strong><span>점</span><div class="score-bar"><i style="width:${stock.score}%"></i></div></div><canvas height="58"></canvas><div class="coin-metrics">${metric("일간",pct(stock.return_1d))}${metric("RSI",fmt(stock.rsi,1))}${metric("MACD",fmt(stock.macd_histogram,3))}${metric("7일",pct(stock.return_7d))}${metric("30일",pct(stock.return_30d))}${metric("거래량",stock.volume_ratio==null?"—":`${fmt(stock.volume_ratio,2)}×`)}${metric("변동성",pct(stock.volatility))}</div><div class="coin-copy"><h4>선정 근거</h4><ul>${(stock.reasons||[]).slice(0,4).map(x=>`<li>${escapeHTML(x)}</li>`).join("")}</ul><h4 class="risk-title">위험 확인</h4><ul>${(stock.risks?.length?stock.risks:["뚜렷한 정량 위험 신호 없음"]).slice(0,3).map(x=>`<li>${escapeHTML(x)}</li>`).join("")}</ul></div><span class="detail-hint">상세차트 보기 ↗</span>`;
-  const open=()=>openChart(stock); card.addEventListener("click",open); card.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();open()}});
+  card.innerHTML=`<div class="coin-top"><div><span class="rank">#${index+1}</span><h3>${escapeHTML(stock.name)}</h3><p class="ticker">${escapeHTML(stock.symbol)} · ${currency(stock.price, stockMarket)} <span class="price-change ${Number(stock.return_1d)>=0?"up":"down"}">${pct(stock.return_1d)}</span></p></div><span class="decision ${decisionClass(stock.decision)}">${escapeHTML(stock.decision)}</span></div><div class="coin-score"><strong>${stock.score}</strong><span>점</span><div class="score-bar"><i style="width:${stock.score}%"></i></div></div><canvas height="58"></canvas><div class="coin-metrics">${metric("일간",pct(stock.return_1d))}${metric("RSI",fmt(stock.rsi,1))}${metric("MACD",fmt(stock.macd_histogram,3))}${metric("7일",pct(stock.return_7d))}${metric("30일",pct(stock.return_30d))}${metric("거래량",stock.volume_ratio==null?"—":`${fmt(stock.volume_ratio,2)}×`)}${metric("변동성",pct(stock.volatility))}</div><div class="coin-copy"><h4>선정 근거</h4><ul>${(stock.reasons||[]).slice(0,4).map(x=>`<li>${escapeHTML(x)}</li>`).join("")}</ul><h4 class="risk-title">위험 확인</h4><ul>${(stock.risks?.length?stock.risks:["뚜렷한 정량 위험 신호 없음"]).slice(0,3).map(x=>`<li>${escapeHTML(x)}</li>`).join("")}</ul></div><span class="detail-hint">상세차트 보기 ↗</span>`;
+  const open=()=>openChart(stock, stockMarket); card.addEventListener("click",open); card.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();open()}});
   requestAnimationFrame(()=>drawLine($("canvas",card),stock.sparkline,stock.return_30d>=0?"#31d8c5":"#ff6b78")); return card;
 }
 
-function renderRanking(stock){return `<button class="stock-rank-row" data-symbol="${escapeHTML(stock.symbol)}"><span class="stock-rank-number">#${stock.rank}</span><span class="stock-rank-name"><strong>${escapeHTML(stock.name)}</strong><small>${escapeHTML(stock.symbol)} · ${currency(stock.price)} <i class="price-change ${Number(stock.return_1d)>=0?"up":"down"}">${pct(stock.return_1d)}</i></small></span><span class="stock-rank-metric"><span>RSI</span><strong>${fmt(stock.rsi,1)}</strong></span><span class="stock-rank-metric"><span>MACD</span><strong>${fmt(stock.macd_histogram,3)}</strong></span><span class="stock-rank-metric"><span>30일</span><strong>${pct(stock.return_30d)}</strong></span><strong class="stock-rank-score">${stock.score}</strong></button>`}
-
-function renderSearch(stock){
-  $("#stockSearchResult").innerHTML=`<article class="search-result-card stock-search-card"><div class="search-result-top"><div><span class="search-rank">종합 #${stock.rank}</span><h3>${escapeHTML(stock.name)} <small>${escapeHTML(stock.symbol)}</small></h3><p>${currency(stock.price)} <span class="price-change ${Number(stock.return_1d)>=0?"up":"down"}">${pct(stock.return_1d)}</span></p></div><div class="search-score"><span class="decision ${decisionClass(stock.decision)}">${escapeHTML(stock.decision)}</span><strong>${stock.score}</strong><small>/ 100점</small></div></div><div class="search-score-track"><i style="width:${stock.score}%"></i></div><div class="search-metrics">${metric("일간 등락",pct(stock.return_1d))}${metric("RSI(14)",fmt(stock.rsi,1))}${metric("MACD 히스토그램",fmt(stock.macd_histogram,4))}${metric("EMA 추세",stock.ema20>stock.ema50?"정배열":"혼조·역배열")}${metric("7일",pct(stock.return_7d))}${metric("30일",pct(stock.return_30d))}${metric("거래량 비율",stock.volume_ratio==null?"—":`${fmt(stock.volume_ratio,2)}×`)}</div><button class="search-chart-button" type="button">캔들 차트·전체 지표 보기 ↗</button><div class="search-context"><section><h4>점수 상승 근거</h4><ul>${(stock.reasons||[]).map(x=>`<li>${escapeHTML(x)}</li>`).join("")}</ul></section><section class="search-risks"><h4>감점·확인할 위험</h4><ul>${(stock.risks?.length?stock.risks:["뚜렷한 정량 위험 신호 없음"]).map(x=>`<li>${escapeHTML(x)}</li>`).join("")}</ul></section></div></article>`;
-  $("#stockSearchResult button").addEventListener("click",()=>openChart(stock));
-}
+function renderRanking(stock, stockMarket){return `<button class="stock-rank-row" data-symbol="${escapeHTML(stock.symbol)}"><span class="stock-rank-number">#${stock.rank}</span><span class="stock-rank-name"><strong>${escapeHTML(stock.name)}</strong><small>${escapeHTML(stock.symbol)} · ${currency(stock.price, stockMarket)} <i class="price-change ${Number(stock.return_1d)>=0?"up":"down"}">${pct(stock.return_1d)}</i></small></span><span class="stock-rank-metric"><span>RSI</span><strong>${fmt(stock.rsi,1)}</strong></span><span class="stock-rank-metric"><span>MACD</span><strong>${fmt(stock.macd_histogram,3)}</strong></span><span class="stock-rank-metric"><span>30일</span><strong>${pct(stock.return_30d)}</strong></span><strong class="stock-rank-score">${stock.score}</strong></button>`}
 
 function portfolioCurrency(value, code) { return code === "USD" ? `$${fmt(value,2)}` : `₩${fmt(value,0)}`; }
 function brokerLabel(value) { return value === "toss" ? "토스증권" : "한국투자증권"; }
@@ -145,26 +152,80 @@ function renderMarketContext(data) {
   });
 }
 
-function render(data){
+function renderOverview(data) {
+  report = data;
+  $("#generatedAt").textContent = data.generated_at_kst || "—";
+  $("#stockStatus").textContent = `${marketLabels[market]} · ${data.status === "정상" ? "데이터 정상" : data.status || "자료 없음"}`;
+  $("#stockStatus").className = `stock-status ${data.status === "정상" ? "ok" : "error"}`;
   renderMarketContext(data);
-  window.StockWorkbench?.render(data, stock => openChart(stock));
-  report=data; $("#generatedAt").textContent=data.generated_at_kst||"—"; $("#stockStatus").textContent=data.status==="정상"?"데이터 정상":data.status; $("#stockStatus").className=`stock-status ${data.status==="정상"?"ok":"error"}`;
-  if(!data.configured||!data.rankings?.length){showSetup(); const selected=Boolean(data.selected_sectors?.length); $("#marketTitle").textContent=!data.configured?`${data.market_name} API 설정 필요`:selected?`${data.market_name} 데이터 수집 실패`:`${data.market_name} 수집범위 선택 필요`; $("#marketSummary").textContent=(data.warnings||[])[0]||"주식 데이터를 아직 수집하지 못했습니다."; $("#recommendations").innerHTML=`<div class="error-card">${!data.configured?"API 설정 후 자동으로 추천 순위가 표시됩니다.":selected?"선택 종목의 수집 오류를 데이터 상태에서 확인해 주세요.":"맞춤 수집 설정 후 선택한 섹터의 추천 순위가 표시됩니다."}</div>`; $("#rankingList").innerHTML='<p class="search-empty">수집된 순위가 없습니다.</p>'; $("#warnings").innerHTML=(data.warnings||[]).map(x=>`<p>• ${escapeHTML(x)}</p>`).join(""); return;}
-  const benchmark=data.benchmark; $("#marketTitle").textContent=`${data.regime} 국면`; $("#marketSummary").textContent=data.regime==="상승"?"대표지수 추세가 우호적입니다. 종목별 과열 여부를 함께 확인하세요.":data.regime==="하락"?"대표지수가 약세입니다. 신규 매수보다 위험 관리를 우선합니다.":"대표지수 방향이 혼조입니다. 강한 종목만 선별적으로 관찰합니다.";
-  $("#marketScore").textContent=data.market_score; $("#scoreRing").style.background=`conic-gradient(${data.regime==="상승"?"var(--green)":data.regime==="하락"?"var(--red)":"var(--blue)"} ${data.market_score*3.6}deg,var(--line) 0)`; $("#marketReasons").innerHTML=`<p>${benchmark.price>benchmark.ema20&&benchmark.ema20>benchmark.ema50?"대표지수 EMA 정배열":"대표지수 EMA 혼조·역배열"}</p><p>30일 수익률 ${pct(benchmark.return_30d)}</p><p>MACD ${benchmark.macd_histogram>0?"상승":"약세"} 모멘텀</p>`;
-  $("#benchmarkSymbol").textContent=`${benchmark.name} · ${benchmark.symbol}`; $("#benchmarkPrice").innerHTML=`${currency(benchmark.price)} <span class="price-change ${Number(benchmark.return_1d)>=0?"up":"down"}">${pct(benchmark.return_1d)}</span>`; $("#benchmarkMetrics").innerHTML=metric("일간",pct(benchmark.return_1d))+metric("RSI",fmt(benchmark.rsi,1))+metric("30일",pct(benchmark.return_30d))+metric("EMA20",currency(benchmark.ema20))+metric("EMA50",currency(benchmark.ema50)); drawLine($("#benchmarkChart"),benchmark.sparkline,"#4d8dff"); const openBenchmark=()=>openChart(benchmark); $("#benchmarkCard").onclick=openBenchmark; $("#benchmarkCard").onkeydown=e=>{if(e.key==="Enter"||e.key===" ")openBenchmark()};
-  $("#screenedCount").textContent=data.screened; const cards=$("#recommendations"); cards.innerHTML=""; data.recommendations.forEach((stock,index)=>cards.appendChild(renderCard(stock,index)));
-  $("#rankingList").innerHTML=data.rankings.map(renderRanking).join(""); $("#rankingList").querySelectorAll("[data-symbol]").forEach(button=>button.addEventListener("click",()=>openChart(data.rankings.find(x=>x.symbol===button.dataset.symbol))));
-  $("#stockSearchOptions").innerHTML=data.rankings.map(x=>`<option value="${escapeHTML(x.symbol)}">${escapeHTML(x.name)}</option>`).join("");
-  $("#methodologyIntro").textContent=data.methodology.intro; $("#methodologyItems").innerHTML=data.methodology.items.map(x=>`<li>${escapeHTML(x)}</li>`).join(""); $("#methodologyDecision").textContent=data.methodology.decisions;
-  $("#warnings").innerHTML=data.warnings.length?data.warnings.map(x=>`<p>• ${escapeHTML(x)}</p>`).join(""):'<p class="ok">모든 대상 종목의 핵심 데이터가 정상 수집됐습니다.</p>'; $("#sources").innerHTML=(data.sources||[]).map(x=>`<a href="${x.url}" target="_blank" rel="noopener">${escapeHTML(x.name)}</a>`).join(""); $("#disclaimer").textContent=data.disclaimer;
+  const warnings = data.warnings || [];
+  $("#warnings").innerHTML = warnings.length
+    ? warnings.map(item => `<p>• ${escapeHTML(item)}</p>`).join("")
+    : '<p class="ok">모든 대상 종목의 핵심 데이터가 정상 수집됐습니다.</p>';
+  $("#sources").innerHTML = (data.sources || []).filter(item => /^https?:\/\//i.test(item.url || "")).map(item =>
+    `<a href="${escapeHTML(item.url)}" target="_blank" rel="noopener">${escapeHTML(item.name)}</a>`).join("");
+  $("#methodologyIntro").textContent = data.methodology?.intro || "";
+  $("#methodologyItems").innerHTML = (data.methodology?.items || []).map(item => `<li>${escapeHTML(item)}</li>`).join("");
+  $("#methodologyDecision").textContent = data.methodology?.decisions || "";
+  if (data.disclaimer) $("#disclaimer").textContent = data.disclaimer;
+
+  const benchmark = data.benchmark;
+  if (!data.configured || !data.rankings?.length || !benchmark) {
+    showSetup();
+    const label = data.market_name || `${marketLabels[market]}주식`;
+    $("#marketTitle").textContent = !data.configured ? `${label} API 설정 필요`
+      : data.selected_sectors?.length ? `${label} 데이터 수집 실패` : `${label} 수집범위 선택 필요`;
+    $("#marketSummary").textContent = warnings[0] || "주식 데이터를 아직 수집하지 못했습니다.";
+    return;
+  }
+
+  const stockMarket = market;
+  $("#marketTitle").textContent = `${data.regime} 국면`;
+  $("#marketSummary").textContent = data.regime === "상승" ? "대표지수 추세가 우호적입니다. 종목별 과열 여부를 함께 확인하세요."
+    : data.regime === "하락" ? "대표지수가 약세입니다. 신규 매수보다 위험 관리를 우선합니다." : "대표지수 방향이 혼조입니다. 강한 종목만 선별적으로 관찰합니다.";
+  $("#marketScore").textContent = data.market_score;
+  $("#scoreRing").style.background = `conic-gradient(${data.regime === "상승" ? "var(--green)" : data.regime === "하락" ? "var(--red)" : "var(--blue)"} ${data.market_score * 3.6}deg,var(--line) 0)`;
+  $("#marketReasons").innerHTML = `<p>${benchmark.price > benchmark.ema20 && benchmark.ema20 > benchmark.ema50 ? "대표지수 EMA 정배열" : "대표지수 EMA 혼조·역배열"}</p><p>30일 수익률 ${pct(benchmark.return_30d)}</p><p>MACD ${benchmark.macd_histogram > 0 ? "상승" : "약세"} 모멘텀</p>`;
+  $("#benchmarkSymbol").textContent = `${benchmark.name} · ${benchmark.symbol}`;
+  $("#benchmarkPrice").innerHTML = `${currency(benchmark.price, stockMarket)} <span class="price-change ${Number(benchmark.return_1d) >= 0 ? "up" : "down"}">${pct(benchmark.return_1d)}</span>`;
+  $("#benchmarkMetrics").innerHTML = metric("일간", pct(benchmark.return_1d)) + metric("RSI", fmt(benchmark.rsi, 1))
+    + metric("30일", pct(benchmark.return_30d)) + metric("EMA20", currency(benchmark.ema20, stockMarket))
+    + metric("EMA50", currency(benchmark.ema50, stockMarket));
+  drawLine($("#benchmarkChart"), benchmark.sparkline, "#4d8dff");
+  $("#benchmarkCard").onclick = () => openChart(benchmark, stockMarket);
+  $("#benchmarkCard").onkeydown = event => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      openChart(benchmark, stockMarket);
+    }
+  };
+  $("#benchmarkCard").setAttribute("tabindex", "0");
 }
 
-function openChart(stock) {
+function renderRecommendations(data, stockMarket) {
+  const cards = $("#recommendations");
+  $("#screenedCount").textContent = data.screened ?? 0;
+  const stocks = data.recommendations || [];
+  cards.replaceChildren(...stocks.map((stock, index) => renderCard(stock, index, stockMarket)));
+  if (!stocks.length) {
+    cards.innerHTML = `<p class="search-empty">${escapeHTML(data.warnings?.[0] || "수집된 추천 종목이 없습니다.")}</p>`;
+  }
+}
+
+function renderStockRanking(data, stockMarket) {
+  const list = $("#rankingList"), stocks = data.rankings || [];
+  list.innerHTML = stocks.length ? stocks.map(stock => renderRanking(stock, stockMarket)).join("")
+    : '<p class="search-empty">수집된 순위가 없습니다.</p>';
+  list.querySelectorAll("[data-symbol]").forEach((button, index) => {
+    button.addEventListener("click", () => openChart(stocks[index], stockMarket));
+  });
+}
+
+function openChart(stock, stockMarket = market) {
   if(stock.chart_symbol)stock={...stock,symbol:stock.chart_symbol};
-  detailStock=stock;detailDays=30;
+  detailStock=stock;detailMarket=stockMarket;detailDays=30;
   $("#chartTitle").textContent=`${stock.name || stock.symbol} 상세차트`;
-  $("#chartPrice").innerHTML=`조회가 ${currency(stock.price)} · <span class="price-change ${stock.return_1d==null?"":Number(stock.return_1d)>=0?"up":"down"}">일간 ${pct(stock.return_1d)}</span>`;
+  $("#chartPrice").innerHTML=`조회가 ${currency(stock.price, stockMarket)} · <span class="price-change ${stock.return_1d==null?"":Number(stock.return_1d)>=0?"up":"down"}">일간 ${pct(stock.return_1d)}</span>`;
   if(!$("#stockChartDialog").open)$("#stockChartDialog").showModal(); selectStockInterval("1d");
 }
 async function selectStockInterval(interval) {
@@ -176,7 +237,7 @@ async function selectStockInterval(interval) {
   $("#chartSymbol").textContent=`${stock.symbol} · ${window.ChartData.labels[interval]}`;
   $("#chartDataStatus").textContent=`${window.ChartData.labels[interval]} 불러오는 중…`;
   try {
-    const data=await window.ChartData.loadStock(stock,market,interval);if(request!==detailRequest)return;
+    const data=await window.ChartData.loadStock(stock,detailMarket,interval);if(request!==detailRequest)return;
     detailHistory=data.rows;$("#detailChart").hidden=false;
     $("#chartDataStatus").textContent=`${data.source} · ${data.rows.length}개 ${window.ChartData.labels[interval]} · 시세 지연 가능 · 진행 중인 봉은 미확정`;
     scheduleChart();
@@ -202,11 +263,10 @@ function drawChart(hover=null){
   const yr=v=>rsiTop+(100-v)/100*(rsiBottom-rsiTop);[0,30,50,70,100].forEach(v=>{ctx.beginPath();ctx.moveTo(pad.left,yr(v));ctx.lineTo(width-pad.right,yr(v));ctx.strokeStyle="rgba(143,162,189,.15)";ctx.stroke();ctx.fillStyle="#7f93af";ctx.textAlign="right";ctx.textBaseline="middle";ctx.fillText(String(v),pad.left-7,yr(v))});plot(rs,"#d481ff",yr);
   ctx.textAlign="left";ctx.textBaseline="top";ctx.fillStyle="#a8b8ce";ctx.fillText("MACD(12,26,9)",pad.left+5,macdTop+3);ctx.fillText("RSI(14)",pad.left+5,rsiTop+3);
   [0,Math.floor((rows.length-1)/2),rows.length-1].forEach((index,i)=>{ctx.textAlign=i===0?"left":i===2?"right":"center";ctx.fillText(rows[index].date,x(index),volBottom+5)});
-  detailPlot={rows,pad,width,rsi:rs,macd:ml,signal:ms,hist:mh};$("#detailStats").innerHTML=metric("EMA20",currency(e20.at(-1)))+metric("EMA50",currency(e50.at(-1)))+metric("RSI",fmt(rs.at(-1),1))+metric("MACD",fmt(ml.at(-1),4))+metric("Signal",fmt(ms.at(-1),4))+metric("Histogram",fmt(mh.at(-1),4));
+  detailPlot={rows,pad,width,rsi:rs,macd:ml,signal:ms,hist:mh};$("#detailStats").innerHTML=metric("EMA20",currency(e20.at(-1),detailMarket))+metric("EMA50",currency(e50.at(-1),detailMarket))+metric("RSI",fmt(rs.at(-1),1))+metric("MACD",fmt(ml.at(-1),4))+metric("Signal",fmt(ms.at(-1),4))+metric("Histogram",fmt(mh.at(-1),4));
   if(hover!=null&&rows[hover]){const cx=x(hover);ctx.beginPath();ctx.moveTo(cx,pad.top);ctx.lineTo(cx,rsiBottom);ctx.strokeStyle="rgba(237,244,255,.3)";ctx.setLineDash([3,3]);ctx.stroke();ctx.setLineDash([])}
 }
 
-window.StockLookup?.bind({getReport:()=>report,openChart});
 $("#chartClose").addEventListener("click",()=>$("#stockChartDialog").close());$("#stockChartDialog").addEventListener("click",e=>{if(e.target===e.currentTarget)e.currentTarget.close()});$("#periodTabs").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;detailDays=b.dataset.days==="all"?"all":+b.dataset.days;detailZoom=null;detailNavigation.cancelDrag();$("#chartTooltip").hidden=true;$("#periodTabs").querySelectorAll("button").forEach(x=>x.classList.toggle("active",x===b));scheduleChart()});
 const detailNavigation = window.ChartData.bindChartNavigation($("#detailChart"), () => ({
   plot: detailPlot, range: detailZoom ?? window.ChartData.visibleRange(detailHistory, detailDays), total: detailHistory.length,
@@ -220,9 +280,9 @@ const detailNavigation = window.ChartData.bindChartNavigation($("#detailChart"),
   scheduleChart();
 });
 $("#stockChartDialog").addEventListener("close", detailNavigation.cancelDrag);
-$("#detailChart").addEventListener("pointermove",event=>{if(!detailPlot||detailNavigation.isDragging())return;const rect=event.currentTarget.getBoundingClientRect(),local=event.clientX-rect.left,index=Math.max(0,Math.min(detailPlot.rows.length-1,Math.round((local-detailPlot.pad.left)/(detailPlot.width-detailPlot.pad.left-detailPlot.pad.right)*(detailPlot.rows.length-1)))),row=detailPlot.rows[index],tip=$("#chartTooltip");scheduleChart(index);tip.innerHTML=`<strong>${row.date}</strong><span>시가 ${currency(+row.open)} · 고가 ${currency(+row.high)}</span><span>저가 ${currency(+row.low)} · 종가 ${currency(+row.price)}</span><span>거래량 ${fmt(+row.volume,0)} · RSI ${fmt(detailPlot.rsi[index],1)}</span><span>MACD ${fmt(detailPlot.macd[index],4)} · Signal ${fmt(detailPlot.signal[index],4)}</span>`;tip.hidden=false;tip.style.left=`${Math.max(8,Math.min(rect.width-234,local+13))}px`;tip.style.top="18px"});$("#detailChart").addEventListener("pointerleave",()=>{$("#chartTooltip").hidden=true;scheduleChart()});window.addEventListener("resize",()=>{if($("#stockChartDialog").open)scheduleChart()});
+$("#detailChart").addEventListener("pointermove",event=>{if(!detailPlot||detailNavigation.isDragging())return;const rect=event.currentTarget.getBoundingClientRect(),local=event.clientX-rect.left,index=Math.max(0,Math.min(detailPlot.rows.length-1,Math.round((local-detailPlot.pad.left)/(detailPlot.width-detailPlot.pad.left-detailPlot.pad.right)*(detailPlot.rows.length-1)))),row=detailPlot.rows[index],tip=$("#chartTooltip");scheduleChart(index);tip.innerHTML=`<strong>${row.date}</strong><span>시가 ${currency(+row.open,detailMarket)} · 고가 ${currency(+row.high,detailMarket)}</span><span>저가 ${currency(+row.low,detailMarket)} · 종가 ${currency(+row.price,detailMarket)}</span><span>거래량 ${fmt(+row.volume,0)} · RSI ${fmt(detailPlot.rsi[index],1)}</span><span>MACD ${fmt(detailPlot.macd[index],4)} · Signal ${fmt(detailPlot.signal[index],4)}</span>`;tip.hidden=false;tip.style.left=`${Math.max(8,Math.min(rect.width-234,local+13))}px`;tip.style.top="18px"});$("#detailChart").addEventListener("pointerleave",()=>{$("#chartTooltip").hidden=true;scheduleChart()});window.addEventListener("resize",()=>{if($("#stockChartDialog").open)scheduleChart()});
 
-const settingsDialog=$("#stockSettingsDialog"), holdingsKey=`stock-holdings-${market}-v1`, sectorsKey="stock-sectors-v1", emailKey="stock-email-recipients-v1";
+const settingsDialog=$("#stockSettingsDialog"), sectorsKey="stock-sectors-v1", emailKey="stock-email-recipients-v1";
 function selectedSectorIds(){return [...$("#stockSectorOptions").querySelectorAll("input:checked")].map(input=>input.value)}
 function setSettingsStatus(message,error=false){const node=$("#stockSettingsStatus");node.textContent=message;node.classList.toggle("error",error)}
 function validEmailList(value){const addresses=value.split(/[,;\n]+/).map(item=>item.trim()).filter(Boolean);return addresses.length>0&&addresses.every(item=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item))}
@@ -230,7 +290,11 @@ function renderStockSettings(){
   const options=report?.sector_options?.length?report.sector_options:sectorFallback;
   const member=window.CoinAuth?.profile, stored=localStorage.getItem(sectorsKey), selected=member?.sector_ids||(stored!==null?stored.split(",").filter(Boolean):(report?.selected_sectors||[]));
   $("#stockSectorOptions").innerHTML=options.map(item=>`<label><input type="checkbox" value="${escapeHTML(item.id)}" ${selected.includes(item.id)?"checked":""}><span>${escapeHTML(item.label)}</span></label>`).join("");
-  $("#stockHoldings").value=(member?.[market==="us"?"holdings_us":"holdings_kr"]??localStorage.getItem(holdingsKey))||"";
+  const us = market === "us", term = us ? "티커" : "종목코드";
+  $("#stockHoldingsLabel").textContent = `${marketLabels[market]} 보유종목`;
+  $("#stockHoldings").placeholder = us ? "AAPL|애플\nNVDA|엔비디아" : "005930|삼성전자\n000660|SK하이닉스";
+  $("#stockHoldingsHelp").innerHTML = `${term}만 입력하거나 <code>${term}|표시명</code> 형식으로 입력하세요. 보유목록은 뉴스 검색에만 사용하며 대시보드 JSON에는 공개하지 않습니다.`;
+  $("#stockHoldings").value=(member?.[market==="us"?"holdings_us":"holdings_kr"]??localStorage.getItem(`stock-holdings-${market}-v1`))||"";
   $("#stockEmailRecipients").value=(member?.stock_email??localStorage.getItem(emailKey))||"";
   $("#saveStockSettings").disabled=!window.CoinAuth?.user;
   setSettingsStatus(window.CoinAuth?.user?"저장하면 GitHub Actions 설정 없이 다음 자동 분석과 오전 7시 30분 메일부터 적용됩니다.":"자동 적용하려면 먼저 로그인해 주세요.",!window.CoinAuth?.user);
@@ -240,8 +304,139 @@ $("#stockSettingsClose").addEventListener("click",()=>settingsDialog.close());
 settingsDialog.addEventListener("click",event=>{if(event.target===settingsDialog)settingsDialog.close()});
 $("#saveStockSettings").addEventListener("click",async event=>{if(!window.CoinAuth?.user){setSettingsStatus("자동 적용하려면 먼저 로그인해 주세요.",true);return}const holdings=$("#stockHoldings").value.trim(),sector_ids=selectedSectorIds(),stock_email=$("#stockEmailRecipients").value.trim();if(!validEmailList(stock_email)){setSettingsStatus("수신 메일 주소를 올바르게 입력해 주세요. 여러 주소는 쉼표나 줄바꿈으로 구분할 수 있습니다.",true);return}const button=event.currentTarget,original=button.textContent;button.disabled=true;button.textContent="저장 중…";try{const saved=await window.CoinAuth.savePreferences({[market==="us"?"holdings_us":"holdings_kr"]:holdings,sector_ids,stock_email});renderManualHoldings(saved,true);setSettingsStatus("저장 완료. GitHub Actions 설정 없이 다음 자동 분석과 오전 7시 30분 메일부터 적용됩니다.")}catch(error){setSettingsStatus(`회원 설정 저장 실패: ${error.message}`,true)}finally{button.disabled=false;button.textContent=original}});
 document.addEventListener("keydown",event=>{if(event.key==="Escape"&&settingsDialog.open)settingsDialog.close()});
-window.addEventListener("coin-auth-change",event=>{renderManualHoldings(event.detail?.profile,Boolean(event.detail?.user));if(!event.detail?.user)renderPortfolio(null)});
-window.addEventListener("kis-portfolio-sync",event=>renderPortfolio(event.detail));
-if(window.CoinAuth?.portfolio)renderPortfolio(window.CoinAuth.portfolio);
+window.addEventListener("coin-auth-change", event => {
+  renderManualHoldings(event.detail?.profile, Boolean(event.detail?.user));
+  if (!event.detail?.user) {
+    portfolio = null;
+    renderPortfolio(null);
+  }
+});
+window.addEventListener("kis-portfolio-sync", event => {
+  portfolio = event.detail;
+  renderPortfolio(portfolio);
+});
 
-fetch(`data/stocks-${market}.json?v=${Date.now()}`).then(response=>{if(!response.ok)throw new Error("주식 분석 파일을 읽지 못했습니다.");return response.json()}).then(render).catch(error=>{$("#stockStatus").textContent="데이터 오류";$("#stockStatus").className="stock-status error";$("#recommendations").innerHTML=`<div class="error-card">${escapeHTML(error.message)}</div>`;showSetup()});
+const workbenchHost = $("#stockWorkbenchHost");
+const workbenchTemplate = $("#stockWorkbench").cloneNode(true);
+const workbenches = new Map();
+
+function showWorkbench(stockMarket) {
+  if (!window.StockLookup || !window.StockWorkbench) return null;
+  let view = workbenches.get(stockMarket);
+  if (!view) {
+    const root = workbenchTemplate.cloneNode(true);
+    if (stockMarket === "us") {
+      $("[data-lookup-title]", root).textContent = "개별검색 · 미국주식";
+      $("[data-lookup-help]", root).textContent = "NASDAQ·NYSE·NYSE American 종목을 한글·영문명 또는 티커로 검색하세요.";
+      $("#stockSearchInput", root).placeholder = "예: 엔비디아, NVDA";
+    }
+    let workbench;
+    const open = stock => openChart(stock, stockMarket);
+    const lookup = window.StockLookup.create(root, stockMarket, () => workbench.openLookup());
+    workbench = window.StockWorkbench.create(root, stockMarket, lookup);
+    view = { root, workbench, open, data: {} };
+    workbenches.set(stockMarket, view);
+    workbenchHost.replaceChildren(root);
+    workbench.render(view.data, open);
+    lookup.bind({ getReport: () => view.data, openChart: open });
+  } else {
+    workbenchHost.replaceChildren(view.root);
+  }
+  return view;
+}
+
+function loadReport(stockMarket) {
+  if (!marketReports.has(stockMarket)) {
+    marketReports.set(stockMarket, fetch(`data/stocks-${stockMarket}.json?v=${Date.now()}`).then(response => {
+      if (!response.ok) throw new Error(`${marketLabels[stockMarket]} 주식 분석 파일을 불러오지 못했습니다.`);
+      return response.json();
+    }).catch(error => {
+      marketReports.delete(stockMarket);
+      throw error;
+    }));
+  }
+  return marketReports.get(stockMarket);
+}
+
+function resetOverview(stockMarket) {
+  report = null;
+  $("#setupPanel").hidden = true;
+  $("#stockStatus").textContent = "데이터 확인 중";
+  $("#stockStatus").className = "stock-status";
+  $("#generatedAt").textContent = "—";
+  $("#marketEyebrow").textContent = stockMarket === "us" ? "US MARKET REGIME" : "KOREA MARKET REGIME";
+  $("#marketTitle").textContent = `${marketLabels[stockMarket]} 시장 분석 중`;
+  $("#marketSummary").textContent = "주식 분석자료를 불러오고 있습니다.";
+  $("#benchmarkSymbol").textContent = stockMarket === "us" ? "SPY" : "KODEX 200";
+  $("#benchmarkPrice").textContent = "—";
+  $("#marketScore").textContent = "—";
+  $("#scoreRing").style.background = "";
+  for (const id of ["marketReasons", "benchmarkMetrics", "stockMarketContext", "methodologyIntro", "methodologyItems", "methodologyDecision", "warnings", "sources"]) {
+    $("#" + id).replaceChildren();
+  }
+  const benchmark = $("#benchmarkCard");
+  benchmark.onclick = benchmark.onkeydown = null;
+  benchmark.setAttribute("tabindex", "-1");
+  const canvas = $("#benchmarkChart");
+  canvas.width = canvas.width; // Reset the previous benchmark drawing.
+  renderPortfolio(portfolio);
+  renderManualHoldings(window.CoinAuth?.profile);
+}
+
+async function updateMarketCard(card, stockMarket) {
+  const message = '<p class="search-empty">분석자료를 불러오는 중…</p>';
+  const list = card === "recommend" ? $("#recommendations") : card === "ranking" ? $("#rankingList") : null;
+  if (list) list.innerHTML = message;
+  if (card === "recommend") $("#screenedCount").textContent = "—";
+
+  if (card === "overview") {
+    market = stockMarket;
+    resetOverview(stockMarket);
+  }
+  const view = card === "explore" ? showWorkbench(stockMarket) : null;
+  try {
+    const data = await loadReport(stockMarket);
+    if (cardMarkets[card] !== stockMarket) return;
+    if (card === "overview") renderOverview(data);
+    if (card === "recommend") renderRecommendations(data, stockMarket);
+    if (card === "ranking") renderStockRanking(data, stockMarket);
+    if (view && view.data !== data) {
+      view.data = data;
+      view.workbench.render(data, view.open);
+    }
+  } catch {
+    if (cardMarkets[card] !== stockMarket) return;
+    const error = `${marketLabels[stockMarket]} 주식 분석자료를 불러오지 못했습니다.`;
+    if (list) list.innerHTML = `<p class="search-empty">${escapeHTML(error)}</p>`;
+    if (card === "overview") {
+      $("#stockStatus").textContent = "데이터 오류";
+      $("#stockStatus").className = "stock-status error";
+      $("#marketTitle").textContent = `${marketLabels[stockMarket]} 시장`;
+      $("#marketSummary").textContent = error;
+    }
+  }
+}
+
+for (const picker of marketPickers) {
+  const card = picker.dataset.marketCard;
+  const drawSelection = () => picker.querySelectorAll("[data-market]").forEach(button => {
+    button.setAttribute("aria-pressed", String(button.dataset.market === cardMarkets[card]));
+  });
+  picker.addEventListener("click", event => {
+    const button = event.target.closest("[data-market]");
+    if (!button || button.dataset.market === cardMarkets[card]) return;
+    cardMarkets[card] = button.dataset.market;
+    try { localStorage.setItem(marketPreferences, JSON.stringify(cardMarkets)); } catch {}
+    drawSelection();
+    updateMarketCard(card, cardMarkets[card]);
+  });
+  drawSelection();
+  updateMarketCard(card, cardMarkets[card]);
+}
+
+if (["kr", "us"].includes(requestedMarket)) {
+  const url = new URL(window.location.href);
+  url.searchParams.delete("market");
+  try { localStorage.setItem(marketPreferences, JSON.stringify(cardMarkets)); } catch {}
+  window.history.replaceState(null, "", url);
+}

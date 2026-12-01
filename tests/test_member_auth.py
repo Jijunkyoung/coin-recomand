@@ -13,14 +13,14 @@ ROOT = Path(__file__).parents[1]
 
 class MemberAuthTests(unittest.TestCase):
     def test_all_pages_load_shared_auth(self):
-        for name in ("index.html", "us-stocks.html", "kr-stocks.html"):
+        for name in ("index.html", "stocks.html"):
             page = (ROOT / "docs" / name).read_text(encoding="utf-8")
             self.assertRegex(page, r'src="supabase-runtime-config\.js\?v=[^"]+"')
             self.assertRegex(page, r'src="auth\.js\?v=[^"]+"')
             self.assertRegex(page, r'href="auth\.css(?:\?v=[^"]+)?"')
 
     def test_auth_library_is_served_locally_and_signup_recovers_from_errors(self):
-        for name in ("index.html", "us-stocks.html", "kr-stocks.html"):
+        for name in ("index.html", "stocks.html"):
             page = (ROOT / "docs" / name).read_text(encoding="utf-8")
             self.assertRegex(page, r'src="vendor/supabase\.min\.js\?v=[^"]+"')
             self.assertNotIn("cdn.jsdelivr.net/npm/@supabase", page)
@@ -139,7 +139,7 @@ class MemberAuthTests(unittest.TestCase):
         script = (ROOT / "docs" / "stock.js").read_text(encoding="utf-8")
         self.assertIn('addEventListener("kis-portfolio-sync"', script)
         self.assertIn("changes.quantity_changes", script)
-        for name in ("us-stocks.html", "kr-stocks.html"):
+        for name in ("stocks.html",):
             page = (ROOT / "docs" / name).read_text(encoding="utf-8")
             self.assertIn('id="accountPortfolio"', page)
             self.assertIn('id="manualPortfolio"', page)
@@ -149,7 +149,7 @@ class MemberAuthTests(unittest.TestCase):
         self.assertIn("GitHub Actions 설정 없이", script)
         self.assertNotIn("copyStockEmail", script)
         self.assertNotIn("copyStockSectors", script)
-        for name in ("us-stocks.html", "kr-stocks.html"):
+        for name in ("stocks.html",):
             page = (ROOT / "docs" / name).read_text(encoding="utf-8")
             self.assertIn("저장하고 자동 적용", page)
             self.assertNotIn("settings/secrets/actions", page)
@@ -221,17 +221,17 @@ class MemberAuthTests(unittest.TestCase):
             names = set(workbook.namelist())
             self.assertIn("xl/drawings/charts/chart1.xml", names)
             self.assertIn("xl/drawings/charts/chart2.xml", names)
-        for name in ("us-stocks.html", "kr-stocks.html"):
+        for name in ("stocks.html",):
             page = (ROOT / "docs" / name).read_text(encoding="utf-8")
             self.assertIn('src="vendor/jszip.min.js', page)
             self.assertIn('src="portfolio-export.js', page)
         self.assertGreater((ROOT / "docs/vendor/jszip.min.js").stat().st_size, 50_000)
 
     def test_research_tab_is_next_to_coin(self):
-        for name in ("index.html", "us-stocks.html", "kr-stocks.html", "research.html"):
+        for name in ("index.html", "stocks.html", "research.html"):
             page = (ROOT / "docs" / name).read_text(encoding="utf-8")
             self.assertLess(page.index('href="index.html"'), page.index('href="research.html"'))
-            self.assertLess(page.index('href="research.html"'), page.index('href="us-stocks.html"'))
+            self.assertLess(page.index('href="research.html"'), page.index('href="stocks.html"'))
 
 
 if __name__ == "__main__":

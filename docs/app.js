@@ -736,9 +736,44 @@ function render(report) {
     : "가격·거래량·시장지표를 포함한 핵심 자료가 정상적으로 반영됐습니다.";
   $("#qualityNoteWarnings").innerHTML = warnings.length ? `<h3>미수집 항목</h3><ul>${warnings.map(item => `<li>${escapeHTML(item)}</li>`).join("")}</ul>` : "";
   $("#qualityNoteNotices").innerHTML = notices.length ? `<h3>분석 제외·참고</h3><ul>${notices.map(item => `<li>${escapeHTML(item)}</li>`).join("")}</ul>` : "";
-  $("#warnings").innerHTML = (warnings.length ? warnings.map(x => `<p>• ${escapeHTML(x)}</p>`).join("") : `<p class="ok">모든 핵심 데이터가 정상 수집됐습니다.</p>`) + notices.map(x => `<p class="notice">참고 · ${escapeHTML(x)}</p>`).join("");
-  $("#sources").innerHTML = report.sources.map(s => `<a href="${s.url}" target="_blank" rel="noopener">${s.name}</a>`).join(""); $("#disclaimer").textContent = report.disclaimer;
+  renderCoinDataHealth(warnings, notices, report.sources || []);
+  $("#disclaimer").textContent = report.disclaimer;
   startLiveMarket(["KRW-BTC", ...altRankings.map(coin => coin.market || `KRW-${coin.symbol}`)]);
+}
+
+function renderCoinDataHealth(warnings, notices, sources) {
+  const summary = $("#coinDataHealthSummary"), details = $("#coinDataHealthDetails");
+  const openGroup = details.querySelector("details[open]")?.dataset.group;
+  summary.textContent = warnings.length
+    ? `일부 보조자료 미수집 · 수집 경고 ${warnings.length}건`
+    : "핵심 데이터 정상 수집";
+  summary.classList.toggle("has-warnings", warnings.length > 0);
+
+  const warningGroups = [
+    { id: "market", title: "시세·시장 지표", match: /^(?:MVRV|공포·탐욕|DefiLlama|CoinGecko)|^KRW-/ },
+    { id: "project", title: "프로젝트·개발·언락·커뮤니티", match: /프로젝트|토크노믹스|언락|개발 진척|GitHub 저장소|언급 수/ },
+    { id: "events", title: "뉴스·시장 이벤트", match: /주요 코인 이슈|규제기관|CoinMarketCal|주요 시장 이벤트/ },
+    { id: "other", title: "기타 수집 경고" },
+  ];
+  const grouped = new Map(warningGroups.map(group => [group.id, []]));
+  for (const warning of warnings) {
+    const id = warningGroups.find(group => group.match?.test(warning))?.id || "other";
+    grouped.get(id).push(warning);
+  }
+
+  const expandable = (id, title, count, unit, content) => count ? `
+    <details name="coin-data-health" data-group="${id}" ${openGroup === id ? "open" : ""}>
+      <summary><span>${title}</span><span class="coin-data-health-count">${count}${unit}</span></summary>
+      ${content}
+    </details>` : "";
+  const items = rows => `<ul>${rows.map(item => `<li>${escapeHTML(item)}</li>`).join("")}</ul>`;
+  const links = sources.filter(source => /^https?:\/\//i.test(source.url || "")).map(source =>
+    `<a href="${escapeHTML(source.url)}" target="_blank" rel="noopener noreferrer">${escapeHTML(source.name)}</a>`);
+  details.innerHTML = warningGroups.map(group => {
+    const rows = grouped.get(group.id);
+    return expandable(group.id, group.title, rows.length, "건", items(rows));
+  }).join("") + expandable("notices", "분석 제외·참고", notices.length, "건", items(notices))
+    + expandable("sources", "데이터 출처", links.length, "곳", `<div class="source-links">${links.join("")}</div>`);
 }
 
 $("#altSearchForm").addEventListener("submit", event => { event.preventDefault(); searchAltcoin($("#altSearchInput").value); });
@@ -844,10 +879,19 @@ if (window.CoinAuth?.upbitPortfolio) renderUpbitPortfolio(window.CoinAuth.upbitP
 async function loadLatestReport() {
   try {
     const response = await fetch(`data/latest.json?v=${Date.now()}`); if (!response.ok) throw new Error("분석 파일을 읽지 못했습니다.");
-    const report = await response.json(); if (!currentReport || report.generated_at !== currentReport.generated_at) render(report);
+    const report = await response.json();
+    if (!currentReport || report.generated_at !== currentReport.generated_at) render(report);
+    else if ($("#qualityText").textContent === "새 종합자료 확인 지연") {
+      const { warnings = [], notices = [] } = report.data_quality;
+      $("#qualityText").textContent = warnings.length ? "일부 보조자료 미수집" : "데이터 정상";
+      renderCoinDataHealth(warnings, notices, report.sources || []);
+    }
   } catch (error) {
     if (!currentReport) $("#recommendations").innerHTML = `<div class="error-card">${error.message} 잠시 후 다시 시도하거나 GitHub Actions 실행 상태를 확인하세요.</div>`;
     $("#qualityText").textContent = currentReport ? "새 종합자료 확인 지연" : "데이터 오류";
+    const summary = $("#coinDataHealthSummary");
+    summary.textContent = currentReport ? "최신 자료 확인 지연 · 이전 수집 내역 표시 중" : "코인 분석자료를 불러오지 못했습니다.";
+    summary.classList.add("has-warnings");
   }
 }
 
