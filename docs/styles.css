@@ -117,3 +117,21 @@ footer { border-top:1px solid var(--line); padding:20px; color:var(--muted); tex
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
 
 .chart-data-status{color:var(--muted,#a8b8ce);font-size:12px;min-height:18px;margin:8px 0}.candle-tabs{margin-bottom:8px}.clickable-portfolio{cursor:pointer}.clickable-portfolio:hover,.clickable-portfolio:focus-visible{background:rgba(77,141,255,.1);outline:1px solid #4d8dff;outline-offset:-1px}.portfolio-head-actions{flex-wrap:wrap}.detail-chart-wrap canvas[hidden]{display:none}
+
+/* Compact collection status on the coin dashboard. */
+.coin-data-health-summary { margin: 8px 0 14px; color: var(--green); font-size: .85rem; }
+.coin-data-health-summary.has-warnings { color: var(--amber); }
+.coin-data-health-details { display: grid; gap: 6px; }
+.coin-data-health-details details { min-width: 0; border: 1px solid var(--line); border-radius: 8px; }
+.coin-data-health-details summary {
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px; min-height: 40px;
+  color: var(--text); cursor: pointer; font-size: .82rem; font-weight: 650; list-style: none;
+}
+.coin-data-health-details summary::-webkit-details-marker { display: none; }
+.coin-data-health-details summary::after { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1px 1px 0; transform: rotate(45deg); margin: 0 4px; }
+.coin-data-health-details details[open] summary::after { transform: rotate(225deg); }
+.coin-data-health-details summary:hover { background: rgba(77, 141, 255, .09); }
+.coin-data-health-count { margin-left: auto; flex-shrink: 0; color: var(--muted); font-size: .75rem; }
+.coin-data-health-details ul { margin: 0; padding: 0 12px 10px 28px; color: var(--muted); font-size: .8rem; max-height: 180px; overflow: auto; overflow-wrap: anywhere; }
+.coin-data-health-details li + li { margin-top: 5px; }
+.coin-data-health-details .source-links { margin: 0; padding: 0 10px 10px; }

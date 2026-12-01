@@ -72,6 +72,8 @@ class CloudflarePagesTests(unittest.TestCase):
             self.assertEqual(set(payload), {'uri_allow_list'})
             urls = payload['uri_allow_list'].split(',')
             self.assertIn(old, urls)
+            self.assertIn(f'https://{DEFAULT_PROJECT}.pages.dev/stocks', urls)
+            self.assertIn(f'https://{DEFAULT_PROJECT}.pages.dev/stocks.html', urls)
             self.assertIn(f'https://{DEFAULT_PROJECT}.pages.dev/us-stocks', urls)
             self.assertIn(f'https://{DEFAULT_PROJECT}.pages.dev/us-stocks.html', urls)
             self.assertFalse(any('*' in value for value in urls if value != old))

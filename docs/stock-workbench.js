@@ -1,11 +1,16 @@
 /* Public research panes and a persistent lookup view. Private account access
    remains controlled by the existing lookup/auth modules. */
-(() => {
+const loadStockResearch = (() => {
+  let pending;
+  return () => pending ??= fetch(`data/stock-research.json?v=${Date.now()}`).then(response => {
+    if (!response.ok) throw new Error('공개 일정 자료를 불러오지 못했습니다.');
+    return response.json();
+  });
+})();
+
+window.StockWorkbench = { create: function (root, market, lookup) {
   'use strict';
-  const root = document.querySelector('#stockWorkbench');
-  if (!root) return;
   const lookupPanel = root.querySelector('#stockIndividualSearch');
-  const market = document.body.dataset.stockMarket;
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const num = value => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)) ? Number(value) : null;
   const fmt = (value, digits = 1) => num(value) === null ? '—' : new Intl.NumberFormat('ko-KR', {maximumFractionDigits: digits}).format(Number(value));
@@ -15,7 +20,8 @@
   const tone = value => num(value) === null ? '' : Number(value) >= 0 ? 'wb-up' : 'wb-down';
   const link = (url, title) => /^https:\/\//i.test(url || '') ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(title)}</a>` : esc(title);
   const dateTime = value => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString('ko-KR', {timeZone:'Asia/Seoul',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}) : '시간 미제공';
-  let data, openStock, active = 'themes', selectedTheme = '', external = null, externalError = '', externalPromise;
+  let data, openStock, active = 'themes', selectedTheme = '', external = null, externalError = '';
+  let waitingForResearch = false;
   let favorites = new Set();
   const favoriteKey = `stock-favorites-${market}-v1`;
   try { const saved = JSON.parse(localStorage.getItem(favoriteKey) || '[]'); if (Array.isArray(saved)) favorites = new Set(saved.filter(x => typeof x === 'string')); } catch (_) {}
@@ -24,7 +30,7 @@
     if(active==='screener')drawResults();
   });
   const filters = {query:'',sector:'',returnPeriod:'1d',returnMin:'',returnMax:'',rsiMin:'',rsiMax:'',volumeMin:'',average:'',favorites:false,preset:'',sort:'score',direction:'desc'};
-  const stocks = () => [...new Map([...(window.StockLookup?.recent() || []),...(data?.rankings || [])].map(row=>[row.symbol,row])).values()];
+  const stocks = () => [...new Map([...(lookup?.recent() || []),...(data?.rankings || [])].map(row=>[row.symbol,row])).values()];
   const themes = () => data?.theme_board?.themes || [];
   const favorite = stock => `<button type="button" class="wb-star" data-favorite="${esc(stock.symbol)}" aria-label="${esc(stock.name)} 즐겨찾기" aria-pressed="${favorites.has(stock.symbol)}">${favorites.has(stock.symbol) ? '★' : '☆'}</button>`;
   const stockButton = stock => `<button type="button" class="wb-stock-link" data-stock="${esc(stock.symbol)}"><strong>${esc(stock.name || stock.symbol)}</strong><small>${esc(stock.symbol)}</small></button>`;
@@ -35,14 +41,15 @@
     // results when the report or a research tab is rendered again.
     lookupPanel?.remove();
     if(['#stockSearchForm','#stockIndividualSearch'].includes(window.location?.hash))active='lookup';
-    root.innerHTML = `<div class="section-head"><div><span class="eyebrow">STOCK RESEARCH DESK</span><h2>시장 탐색</h2></div><p>시장 분석 · 전체 종목 검색</p></div>
-      <div class="wb-tabs" aria-label="시장 탐색 메뉴">${[['themes','테마·주도주'],['screener','조건검색·즐겨찾기'],['macro','경제일정·지표'],['companies','실적·공시·신규상장'],['lookup','개별검색']].map(([id,label]) => `<button type="button" data-wb-tab="${id}" aria-pressed="${active === id}">${label}</button>`).join('')}</div>
+    root.innerHTML = `<div class="wb-tabs" aria-label="시장 탐색 메뉴">${[['themes','테마·주도주'],['screener','조건검색·즐겨찾기'],['macro','경제일정·지표'],['companies','실적·공시·신규상장'],['lookup','개별검색']].map(([id,label]) => `<button type="button" data-wb-tab="${id}" aria-pressed="${active === id}">${label}</button>`).join('')}</div>
       <div id="wbPane" class="wb-pane"></div>`;
     if(lookupPanel)root.append(lookupPanel);
     drawPane();
-    if (!externalPromise) externalPromise = fetch(`data/stock-research.json?v=${Date.now()}`).then(response => {
-      if (!response.ok) throw new Error('공개 일정 자료를 불러오지 못했습니다.'); return response.json();
-    }).then(result => { external = result; if (['macro','companies'].includes(active)) drawPane(); }).catch(error => { externalError = error.message; if (['macro','companies'].includes(active)) drawPane(); });
+    if (waitingForResearch) return;
+    waitingForResearch = true;
+    loadStockResearch().then(result => { external = result; }).catch(error => { externalError = error.message; }).finally(() => {
+      if (['macro','companies'].includes(active)) drawPane();
+    });
   }
   function drawPane() {
     const pane = root.querySelector('#wbPane');
@@ -156,7 +163,7 @@
     const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`stocks-${market}-screening.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   root.addEventListener('click', event => {
-    if(event.target.closest('[data-full-lookup]')){window.StockLookup?.search(filters.query);return;}
+    if(event.target.closest('[data-full-lookup]')){lookup?.search(filters.query);return;}
     const tab=event.target.closest('[data-wb-tab]');if(tab){active=tab.dataset.wbTab;root.querySelectorAll('[data-wb-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b===tab)));drawPane();return;}
     const star=event.target.closest('[data-favorite]');if(star){const id=star.dataset.favorite;favorites.has(id)?favorites.delete(id):favorites.add(id);try{localStorage.setItem(favoriteKey,JSON.stringify([...favorites]));}catch(_){}drawResults();window.dispatchEvent(new window.CustomEvent('stock-favorites-change'));return;}
     const stock=event.target.closest('[data-stock]');if(stock){const row=stocks().find(x=>x.symbol===stock.dataset.stock);if(row)openStock?.(row);return;}
@@ -169,9 +176,9 @@
   root.addEventListener('change',event=>{const form=event.target.closest('#wbFilterForm');if(form)readFilters(form);if(event.target.closest('#wbReportedFilters'))renderReportedRows();});
   root.addEventListener('input',event=>{const form=event.target.closest('#wbFilterForm');if(form)readFilters(form);if(event.target.closest('#wbReportedFilters'))renderReportedRows();});
   setInterval(updateCountdown,30000);
-  window.StockWorkbench={render,openLookup(){
+  return {render,openLookup(){
     active='lookup';
     root.querySelectorAll('[data-wb-tab]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.wbTab===active)));
     drawPane();
   }};
-})();
+}};

@@ -3,7 +3,7 @@ const {parseHTML}=require('linkedom'),vm=require('node:vm'),fs=require('node:fs'
 const tick=()=>new Promise(resolve=>setTimeout(resolve,5));
 (async()=>{
  for(const market of ['us','kr']){
-  const {window}=parseHTML(fs.readFileSync(`docs/${market}-stocks.html`,'utf8')),document=window.document;
+  const {window}=parseHTML(fs.readFileSync('docs/stocks.html','utf8')),document=window.document;
   const opened=[],stored=new Map();let exported;
   const publicData={generated_at:'2026-11-25T02:00:00Z',economic_events:[{title:'공식 일정',original_title:'Release',at:'2099-11-25T13:30:00Z',source:'BLS',source_url:'https://www.bls.gov/',importance:'높음'}],macro_indicators:[{label:'WTI 현물',value:null,unit:'USD',note:'미수집',source:'FRED',source_url:'https://fred.stlouisfed.org'}],earnings:[{date:'2026-11-25',symbol:'TEST',name:'Test',session:'장전',eps_estimate:-.09,last_year_eps:1.2,estimates_count:2,source_url:'https://www.nasdaq.com/'}],filings:[],ipos:[{date:'2026-11-20',date_kind:'공모가 확정일',name:'<img src=x>',status:'공모가 확정',source_url:'javascript:alert(1)'}],sources:{bls:{label:'BLS',status:'정상 수집',url:'https://www.bls.gov/'}}};
   const context=vm.createContext({window,document,Date,Intl,Set,JSON,console,Blob:class extends Blob{constructor(...args){super(...args);exported=this;}},URL:{createObjectURL:()=> 'blob:test',revokeObjectURL:()=>{}},setTimeout:fn=>setTimeout(fn,0),setInterval:()=>0,localStorage:{getItem:key=>stored.get(key)||null,setItem:(key,value)=>stored.set(key,value)},fetch:async()=>({ok:true,json:async()=>publicData})});
@@ -12,8 +12,8 @@ const tick=()=>new Promise(resolve=>setTimeout(resolve,5));
    {symbol:'A',name:'Alpha',price:100,return_1d:2,rsi:0,volume_ratio:2,score:80,sector_ids:['t'],screening:{date:'2026-11-24',sma50:90,sma200:80,low_52w:99,drawdown_52w:-2,return_21:5,estimated_turnover:1000}},
    {symbol:'B',name:'Beta',price:90,return_1d:-2,rsi:60,volume_ratio:.5,score:40,sector_ids:['t'],screening:{date:'2026-11-24',sma50:100,drawdown_52w:null,return_21:null,estimated_turnover:900}},
    {symbol:'C',name:'=HYPERLINK("evil")',price:120,return_1d:0,rsi:null,volume_ratio:null,score:50,sector_ids:[],screening:{date:'2026-11-24',sma50:null,drawdown_52w:null}}],theme_board:{benchmark:'SPY',note:'설정된 분석종목 · 종가×거래량 추정',themes:[{id:'t',label:'Test',date:'2026-11-24',count:2,expected_count:3,return_1d:0,relative:-1,breadth:50,estimated_turnover:1900,turnover_coverage:2,concentration:52.6,leaders:[{symbol:'A',name:'Alpha',return_1d:2}]}],news:[{sector_id:'t',title:'<img src=x>',url:'javascript:alert(1)',source:'Source',published_at:'2026-11-25T01:00:00Z'}]}};
-  window.StockWorkbench.render(report,row=>opened.push(row.symbol));await tick();
   const root=document.querySelector('#stockWorkbench');
+  window.StockWorkbench.create(root,market).render(report,row=>opened.push(row.symbol));await tick();
   assert.match(root.textContent,/종가×거래량 추정/);assert.equal(root.querySelector('img'),null);assert.equal(root.querySelector('a[href^="javascript:"]'),null);
   root.querySelector('[data-stock="A"]').click();assert.deepEqual(opened,['A']);
   root.querySelector('[data-wb-tab="screener"]').click();
