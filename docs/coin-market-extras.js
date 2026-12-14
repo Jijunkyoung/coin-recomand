@@ -18,7 +18,7 @@
     })) panel.querySelector(`[data-liquidity="${key}"]`).textContent = value;
   }
   function drawDerivatives() {
-    const rows = panel.querySelector("tbody");
+    const rows = panel.querySelector("[data-derivatives]");
     rows.replaceChildren(...["BTCUSDT", "ETHUSDT"].map(symbol => {
       const item = data?.derivatives?.[symbol];
       const tr = document.createElement("tr");
