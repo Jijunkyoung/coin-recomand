@@ -4,6 +4,8 @@
 
   const find = selector => panel.querySelector(selector);
   const market = find("#stockValueMarket"), period = find("#stockValuePeriod");
+  const marketButtons = [...market.querySelectorAll("[data-value-market]")];
+  let selectedMarket = "total";
   const summary = find("#stockValueSummary"), status = find("#stockValueStatus");
   const canvas = find("#stockValueChart"), point = find("#stockValuePoint");
   const details = find("#stockValueDetails"), table = find("tbody");
@@ -62,6 +64,11 @@
     panel.hidden = true;
     summary.textContent = status.textContent = point.textContent = "";
     point.hidden = details.hidden = canvas.hidden = true;
+    for (const button of marketButtons) {
+      button.querySelector("strong").textContent = "—";
+      button.querySelector("small").textContent = "";
+      button.setAttribute("aria-pressed", String(button.dataset.valueMarket === selectedMarket));
+    }
     details.open = false;
     canvas.width = canvas.width;
     table.replaceChildren();
@@ -75,7 +82,7 @@
     request = null;
     records = { history: new Map(), asset_history: new Map() };
     ready = fetchError = reloadAfterRequest = false;
-    market.value = "total";
+    selectedMarket = "total";
     period.value = "30";
     clear();
   }
@@ -93,14 +100,23 @@
     if (!ownerId || !ready) return;
     panel.hidden = false;
     const dates = [...new Set([...records.history.keys(), ...records.asset_history.keys()])].sort();
-    const key = market.value;
+    const key = selectedMarket;
     currency = key === "us" ? "USD" : "KRW";
+    const values = dates.map(date => dailyValues(records.history.get(date), records.asset_history.get(date)));
+    for (const button of marketButtons) {
+      const scope = button.dataset.valueMarket;
+      const latest = values.findLast(row => row[scope] !== null);
+      button.setAttribute("aria-pressed", String(scope === key));
+      button.querySelector("strong").textContent = latest
+        ? format(latest[scope], scope === "us" ? "USD" : "KRW") : "—";
+      button.querySelector("small").textContent = latest?.date || "기록 없음";
+    }
     const end = epoch(dates.at(-1));
     const cutoff = period.value === "all" ? -Infinity : end - (Number(period.value) - 1) * dayMs;
     let previous = null;
     visible = [];
-    for (const date of dates) {
-      const value = dailyValues(records.history.get(date), records.asset_history.get(date))[key];
+    for (const item of values) {
+      const { date, [key]: value } = item;
       const row = { date, time: epoch(date), value, previous };
       if (row.time >= cutoff) visible.push(row);
       if (value !== null) previous = row;
@@ -215,7 +231,12 @@
     }
   }
 
-  market.addEventListener("change", render);
+  market.addEventListener("click", event => {
+    const button = event.target.closest("[data-value-market]");
+    if (!button || button.dataset.valueMarket === selectedMarket) return;
+    selectedMarket = button.dataset.valueMarket;
+    render();
+  });
   period.addEventListener("change", () => {
     render();
     if (fetchError) loadHistory();
