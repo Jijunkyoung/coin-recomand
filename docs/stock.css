@@ -75,3 +75,15 @@
 .stock-value-table table { border-collapse: collapse; width: 100%; white-space: nowrap; font-size: .8rem; font-variant-numeric: tabular-nums; }
 .stock-value-table th, .stock-value-table td { padding: 6px 10px; text-align: right; border-bottom: 1px solid var(--line); }
 .stock-value-table th:first-child, .stock-value-table td:first-child { text-align: left; }
+
+.stock-market-research h2 { margin-bottom: 12px; }
+.stock-market-research .wb-pane { margin-top: 12px; }
+.stock-value-market { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin: 12px 0; }
+.stock-value-market button {
+  display: grid; gap: 4px; text-align: left; min-width: 0; padding: 9px;
+  border: 1px solid var(--line); border-radius: 8px; color: var(--text);
+  background: var(--surface); font: inherit; cursor: pointer; overflow-wrap: anywhere;
+}
+.stock-value-market button[aria-pressed="true"] { border-color: var(--cyan); background: #112e39; }
+.stock-value-market button span, .stock-value-market button small { color: var(--muted); font-size: .75rem; }
+.stock-value-market button strong { font-size: clamp(.86rem, 1.6vw, 1.15rem); }

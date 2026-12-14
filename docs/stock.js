@@ -1,14 +1,15 @@
 const $ = (selector, root = document) => root.querySelector(selector);
 const marketLabels = { kr: "국내", us: "미국" };
-const marketPickers = [...document.querySelectorAll("[data-market-card]")];
-const marketPreferences = "stock-card-markets-v1";
+const marketPicker = $("#stockPageMarket");
+const marketPreferences = "stock-page-market-v1";
 const requestedMarket = new URLSearchParams(window.location.search).get("market");
-let savedMarkets = {};
-try { savedMarkets = JSON.parse(localStorage.getItem(marketPreferences)) || {}; } catch {}
-const cardMarkets = Object.fromEntries(marketPickers.map(({ dataset: { marketCard } }) => [
-  marketCard, ["kr", "us"].includes(requestedMarket) ? requestedMarket : savedMarkets[marketCard] === "us" ? "us" : "kr",
-]));
-let market = cardMarkets.overview;
+const supportedMarket = value => value === "kr" || value === "us";
+let savedMarket;
+try {
+  savedMarket = localStorage.getItem(marketPreferences);
+  if (!supportedMarket(savedMarket)) savedMarket = JSON.parse(localStorage.getItem("stock-card-markets-v1"))?.overview;
+} catch {}
+let market = supportedMarket(requestedMarket) ? requestedMarket : savedMarket === "us" ? "us" : "kr";
 const marketReports = new Map();
 let portfolio = window.CoinAuth?.portfolio;
 let detailMarket;
@@ -327,6 +328,8 @@ window.addEventListener("kis-portfolio-sync", event => {
 
 const workbenchHost = $("#stockWorkbenchHost");
 const workbenchTemplate = $("#stockWorkbench").cloneNode(true);
+const marketResearchHost = $("#stockMarketResearchHost");
+const marketResearchTemplate = $("#stockMarketResearchTemplate");
 const workbenches = new Map();
 
 function showWorkbench(stockMarket) {
@@ -334,6 +337,8 @@ function showWorkbench(stockMarket) {
   let view = workbenches.get(stockMarket);
   if (!view) {
     const root = workbenchTemplate.cloneNode(true);
+    const research = document.createElement("div");
+    research.append(marketResearchTemplate.content.cloneNode(true));
     if (stockMarket === "us") {
       $("[data-lookup-title]", root).textContent = "개별검색 · 미국주식";
       $("[data-lookup-help]", root).textContent = "NASDAQ·NYSE·NYSE American 종목을 한글·영문명 또는 티커로 검색하세요.";
@@ -342,14 +347,16 @@ function showWorkbench(stockMarket) {
     let workbench;
     const open = stock => openChart(stock, stockMarket);
     const lookup = window.StockLookup.create(root, stockMarket, () => workbench.openLookup());
-    workbench = window.StockWorkbench.create(root, stockMarket, lookup);
-    view = { root, workbench, open, data: {} };
+    workbench = window.StockWorkbench.create(root, stockMarket, lookup, research);
+    view = { root, research, workbench, open, data: {} };
     workbenches.set(stockMarket, view);
     workbenchHost.replaceChildren(root);
+    marketResearchHost.replaceChildren(research);
     workbench.render(view.data, open);
     lookup.bind({ getReport: () => view.data, openChart: open });
   } else {
     workbenchHost.replaceChildren(view.root);
+    marketResearchHost.replaceChildren(view.research);
   }
   return view;
 }
@@ -392,60 +399,56 @@ function resetOverview(stockMarket) {
   renderManualHoldings(window.CoinAuth?.profile);
 }
 
-async function updateMarketCard(card, stockMarket) {
-  const message = '<p class="search-empty">분석자료를 불러오는 중…</p>';
-  const list = card === "recommend" ? $("#recommendations") : card === "ranking" ? $("#rankingList") : null;
-  if (list) list.innerHTML = message;
-  if (card === "recommend") $("#screenedCount").textContent = "—";
+let marketRequest = 0;
+async function updateMarket(stockMarket) {
+  const request = ++marketRequest;
+  market = stockMarket;
+  document.body.dataset.stockMarket = stockMarket;
+  marketPicker.querySelectorAll("[data-market]").forEach(button => {
+    button.setAttribute("aria-pressed", String(button.dataset.market === stockMarket));
+  });
+  resetOverview(stockMarket);
+  window.dispatchEvent(new CustomEvent("stock-page-market-change", { detail: stockMarket }));
 
-  if (card === "overview") {
-    market = stockMarket;
-    resetOverview(stockMarket);
-  }
-  const view = card === "explore" ? showWorkbench(stockMarket) : null;
+  const message = '<p class="search-empty">분석자료를 불러오는 중…</p>';
+  $("#recommendations").innerHTML = message;
+  $("#rankingList").innerHTML = message;
+  $("#screenedCount").textContent = "—";
+  const view = showWorkbench(stockMarket);
   try {
     const data = await loadReport(stockMarket);
-    if (cardMarkets[card] !== stockMarket) return;
-    if (card === "overview") renderOverview(data);
-    if (card === "recommend") renderRecommendations(data, stockMarket);
-    if (card === "ranking") renderStockRanking(data, stockMarket);
+    if (request !== marketRequest) return;
+    renderOverview(data);
+    renderRecommendations(data, stockMarket);
+    renderStockRanking(data, stockMarket);
     if (view && view.data !== data) {
       view.data = data;
       view.workbench.render(data, view.open);
     }
   } catch {
-    if (cardMarkets[card] !== stockMarket) return;
+    if (request !== marketRequest) return;
     const error = `${marketLabels[stockMarket]} 주식 분석자료를 불러오지 못했습니다.`;
-    if (list) list.innerHTML = `<p class="search-empty">${escapeHTML(error)}</p>`;
-    if (card === "overview") {
-      $("#stockStatus").textContent = "데이터 오류";
-      $("#stockStatus").className = "stock-status error";
-      $("#marketTitle").textContent = `${marketLabels[stockMarket]} 시장`;
-      $("#marketSummary").textContent = error;
+    for (const id of ["recommendations", "rankingList"]) {
+      $("#" + id).innerHTML = `<p class="search-empty">${escapeHTML(error)}</p>`;
     }
+    $("#stockStatus").textContent = "데이터 오류";
+    $("#stockStatus").className = "stock-status error";
+    $("#marketTitle").textContent = `${marketLabels[stockMarket]} 시장`;
+    $("#marketSummary").textContent = error;
   }
 }
 
-for (const picker of marketPickers) {
-  const card = picker.dataset.marketCard;
-  const drawSelection = () => picker.querySelectorAll("[data-market]").forEach(button => {
-    button.setAttribute("aria-pressed", String(button.dataset.market === cardMarkets[card]));
-  });
-  picker.addEventListener("click", event => {
-    const button = event.target.closest("[data-market]");
-    if (!button || button.dataset.market === cardMarkets[card]) return;
-    cardMarkets[card] = button.dataset.market;
-    try { localStorage.setItem(marketPreferences, JSON.stringify(cardMarkets)); } catch {}
-    drawSelection();
-    updateMarketCard(card, cardMarkets[card]);
-  });
-  drawSelection();
-  updateMarketCard(card, cardMarkets[card]);
-}
+marketPicker.addEventListener("click", event => {
+  const next = event.target.closest("[data-market]")?.dataset.market;
+  if (!supportedMarket(next) || (next === market && !$("#stockStatus").classList.contains("error"))) return;
+  try { localStorage.setItem(marketPreferences, next); } catch {}
+  updateMarket(next);
+});
+updateMarket(market);
 
-if (["kr", "us"].includes(requestedMarket)) {
+if (supportedMarket(requestedMarket)) {
   const url = new URL(window.location.href);
   url.searchParams.delete("market");
-  try { localStorage.setItem(marketPreferences, JSON.stringify(cardMarkets)); } catch {}
+  try { localStorage.setItem(marketPreferences, market); } catch {}
   window.history.replaceState(null, "", url);
 }

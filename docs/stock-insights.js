@@ -103,7 +103,14 @@
     rows.replaceChildren();
     sources.hidden = true;
     if (agenda.hidden) return;
-    const holdings = new Set((portfolio.positions || []).map(item => `${item.market}:${item.symbol}`));
+    const market = document.body.dataset.stockMarket;
+    const us = market === "us";
+    agenda.querySelector("[data-agenda-note]").textContent = us
+      ? "미국 발표 예정은 현지 날짜 기준입니다. 수집 범위 내 보유종목을 표시합니다."
+      : "최근 수집한 국내 공시 중 보유종목을 표시합니다.";
+    sources.querySelectorAll("[data-agenda-market]").forEach(link => { link.hidden = link.dataset.agendaMarket !== market; });
+    const holdings = new Set((portfolio.positions || []).filter(item => item.market === market)
+      .map(item => `${item.market}:${item.symbol}`));
     status.textContent = "보유종목 일정 조회 중…";
     try {
       research ??= fetch("data/stock-research.json", { cache: "no-store" }).then(response => {
@@ -133,7 +140,7 @@
       }
       earnings.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 12).forEach(append);
       filings.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 12).forEach(append);
-      const warnings = ["earnings", "sec", "dart"].flatMap(key => {
+      const warnings = (us ? ["earnings", "sec"] : ["dart"]).flatMap(key => {
         const source = data.sources?.[key];
         return source?.cached || !source || source.status !== "정상 수집" ? [source?.label || {earnings:"미국 실적",sec:"SEC",dart:"DART"}[key]] : [];
       });
@@ -151,6 +158,7 @@
 
   window.addEventListener("kis-portfolio-sync", event => showAgenda(event.detail));
   window.addEventListener("coin-auth-change", () => showAgenda(window.CoinAuth?.portfolio));
+  window.addEventListener("stock-page-market-change", () => showAgenda(window.CoinAuth?.portfolio));
   if (window.CoinAuth?.portfolio) showAgenda(window.CoinAuth.portfolio);
   window.StockInsights = { open, trendMetrics, relativeStrength };
 })();

@@ -8,7 +8,8 @@ const { parseHTML } = require("linkedom");
   const find = selector => document.querySelector(selector);
   const panel = find("#stockValueHistory");
   const market = find("#stockValueMarket"), period = find("#stockValuePeriod");
-  for (const select of [market, period]) Object.defineProperty(select, "value", { value: "", writable: true });
+  Object.defineProperty(period, "value", { value: "", writable: true });
+  const valueButton = key => market.querySelector(`[data-value-market="${key}"]`);
   const canvas = find("#stockValueChart");
   const strokes = [];
   canvas.getBoundingClientRect = () => ({ width: 480, height: 225, left: 0 });
@@ -47,11 +48,13 @@ const { parseHTML } = require("linkedom");
   assert.match(find("#stockValueSummary").textContent, /\+₩1,000/);
   assert.ok(strokes.some(([method]) => method === "arc"), "Canvas renders observations");
 
-  market.value = "kr";
-  market.dispatchEvent(new window.Event("change"));
+  assert.equal(digits(valueButton("total").querySelector("strong").textContent), "4000");
+  valueButton("kr").click();
+  assert.equal(valueButton("kr").getAttribute("aria-pressed"), "true");
   assert.equal(digits(amount(dates[0])), "500");
-  market.value = "us";
-  market.dispatchEvent(new window.Event("change"));
+  valueButton("us").click();
+  window.dispatchEvent(new window.CustomEvent("stock-page-market-change", { detail: "kr" }));
+  assert.equal(valueButton("us").getAttribute("aria-pressed"), "true");
   assert.match(amount(dates[0]), /US\$2\.00|\$2\.00/);
 
   const older = { ...base, snapshot_date: dates[5], captured_at: "2026-11-29T02:00:00Z", totals: { kr: 100, us: 99 } };
