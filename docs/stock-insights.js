@@ -99,7 +99,9 @@
     const owner = window.CoinAuth?.user?.id;
     agenda.hidden = !owner || !portfolio;
     const rows = agenda.querySelector("tbody"), status = agenda.querySelector("[role=status]");
+    const sources = agenda.querySelector("#portfolioAgendaSources");
     rows.replaceChildren();
+    sources.hidden = true;
     if (agenda.hidden) return;
     const holdings = new Set((portfolio.positions || []).map(item => `${item.market}:${item.symbol}`));
     status.textContent = "보유종목 일정 조회 중…";
@@ -136,10 +138,14 @@
         return source?.cached || !source || source.status !== "정상 수집" ? [source?.label || {earnings:"미국 실적",sec:"SEC",dart:"DART"}[key]] : [];
       });
       const observed = data.generated_at ? new Date(data.generated_at).toLocaleString("ko-KR", {timeZone:"Asia/Seoul"}) : "";
+      sources.hidden = warnings.length === 0;
       status.textContent = [rows.children.length ? "" : "수집된 자료에서 일치하는 일정·공시가 없습니다.",
         observed ? `갱신 ${observed} KST` : "", warnings.length ? `수집 상태 확인 · ${warnings.join(", ")}` : ""].filter(Boolean).join(" · ");
     } catch {
-      if (id === agendaRequest) status.textContent = "실적·공시 자료를 불러오지 못했습니다.";
+      if (id === agendaRequest) {
+        sources.hidden = false;
+        status.textContent = "실적·공시 자료를 불러오지 못했습니다.";
+      }
     }
   }
 
