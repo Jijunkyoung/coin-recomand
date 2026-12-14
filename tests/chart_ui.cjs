@@ -6,7 +6,7 @@ const tick=()=>new Promise(resolve=>setTimeout(resolve,15));
  for(const market of ['kr','us','coin']){
   const name=market==='coin'?'index.html':'stocks.html';
   const {window}=parseHTML(fs.readFileSync('docs/'+name,'utf8')),document=window.document,labels=[];
-  window.location={href:''};window.HTMLElement.prototype.showModal=function(){this.open=true};window.HTMLElement.prototype.close=function(){this.open=false};
+  window.location={href:'',hash:market==='coin'?'':'#investments'};window.HTMLElement.prototype.showModal=function(){this.open=true};window.HTMLElement.prototype.close=function(){this.open=false};
   window.HTMLElement.prototype.getBoundingClientRect=function(){return {width:900,height:620,left:0,top:0}};
   const ctx=new Proxy({fillText:text=>labels.push(String(text))},{get:(target,key)=>key in target?target[key]:()=>{},set:(target,key,value)=>(target[key]=value,true)});
   window.HTMLCanvasElement.prototype.getContext=()=>ctx;
@@ -35,7 +35,30 @@ const tick=()=>new Promise(resolve=>setTimeout(resolve,15));
   }
   else{
    context.sample={positions:[{broker:'toss',market,symbol:market==='kr'?'005930':'AAPL',name:'테스트종목',quantity:3,current_price:100,evaluation_amount:300,profit_loss:5,currency:market==='kr'?'KRW':'USD'}],synced_at:'2026-10-06T00:00:00Z',connections:{toss:{source:'direct',configured:true,ok:true}}};
-   vm.runInContext('renderPortfolio(sample)',context);document.querySelector('#portfolioRefresh').click();await tick();assert.equal(refreshes,1);
+   const find = selector => document.querySelector(selector);
+   const visit = hash => {
+    window.location.hash = hash;
+    window.dispatchEvent(new window.Event('hashchange'));
+   };
+   assert.equal(find('#investments').hidden, false, 'investment direct link opens the investment tab');
+   assert.equal(find('#stockExplore').hidden, true);
+   assert.equal(find('#stockInvestmentsNav').getAttribute('aria-current'), 'page');
+   assert.equal(find('#stockValueHistory').closest('main').id, 'investments');
+   assert.equal(find('#accountPortfolio').closest('main').id, 'investments');
+   window.CoinAuth.portfolio = context.sample;
+   window.dispatchEvent(new window.CustomEvent('kis-portfolio-sync', { detail:context.sample }));
+   assert.match(find('#accountPortfolio').textContent, /테스트종목/);
+   const otherMarket = market === 'kr' ? 'us' : 'kr';
+   find(`[data-holdings-market="${otherMarket}"]`).click();
+   assert.doesNotMatch(find('#accountPortfolio').textContent, /테스트종목/);
+   find(`[data-holdings-market="${market}"]`).click();
+   visit('#stockExplore');
+   assert.equal(find('#investments').hidden, true);
+   assert.equal(find('#stockExplore').hidden, false);
+   assert.equal(find('#stockExploreNav').getAttribute('aria-current'), 'page');
+   visit('#investments');
+   assert.match(find('#accountPortfolio').textContent, /테스트종목/);
+   find('#portfolioRefresh').click();await tick();assert.equal(refreshes,1);
    window.PortfolioExcel={download:async()=>{throw new Error('엑셀 양식 조회 실패');}};
    document.querySelector('#portfolioDownloadExcel').click();await tick();
    assert.equal(document.querySelector('#portfolioDownloadExcel').disabled,false,'export failure restores the download button');
@@ -115,6 +138,12 @@ const tick=()=>new Promise(resolve=>setTimeout(resolve,15));
    // A newer selected timeframe must win when earlier responses arrive late.
    let resolveOld;window.CoinAuth.stockChart=body=>body.interval==='1h'?new Promise(resolve=>resolveOld=resolve):Promise.resolve({rows:makeRows(body.interval),source:'new-selection'});
    vm.runInContext("detailStock={...detailStock,symbol:'NEW'};selectStockInterval('1h');selectStockInterval('4h')",context);await tick();resolveOld({rows:makeRows('1h'),source:'stale-response'});await tick();assert.match(document.querySelector('#chartDataStatus').textContent,/new-selection/);
+   window.CoinAuth.user = null;
+   window.dispatchEvent(new window.CustomEvent('coin-auth-change', { detail:{user:null} }));
+   assert.equal(document.querySelector('#stockInvestmentLogin').hidden, false);
+   assert.equal(document.querySelector('#stockHoldingsSection').hidden, true);
+   assert.equal(document.querySelector('#accountPortfolio').textContent, '');
+
   }
   console.log(market+': chart intervals, wheel zoom, horizontal drag and range reset passed');
  }
