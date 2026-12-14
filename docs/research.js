@@ -80,6 +80,7 @@ async function loadResearch() {
     render(); document.querySelector("#horizon").addEventListener("change",render);
     const recent=document.querySelector("#recent");
     data.recent.forEach(r=>row(recent,[new Date(r.observed_at).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"}),r.market,r.strategies.filter(s=>s!=="universe").map(s=>labels[s]).join(" · ") || "관측만",Number.isFinite(r.prediction)?percent(r.prediction*100):"자료 부족",states[r.status],percent(r.outcomes["3"]?.net_pct)]));
+    renderForwardPerformance(data.forward_performance);
     const tracking = data.surge_tracking || {};
     const feedback = tracking.feedback || {};
     document.querySelector("#trackingStatus").textContent = `${feedback.status || "자료 축적 중"} · 완료된 24시간 결과만 다음 후보 학습 보정에 사용합니다.`;
@@ -97,7 +98,32 @@ async function loadResearch() {
     if (!(tracking.recent || []).length) row(trackingRows,["—","첫 추천 기록 대기","—","—","—","—","—","—","—"]);
     data.limitations.forEach(text=>{const li=document.createElement("li");li.textContent=text;document.querySelector("#limitations").append(li);});
   } catch {
+    renderForwardPerformance();
     document.querySelector("#status").textContent="연구 기록이 아직 없거나 불러오지 못했습니다. 첫 수집 완료 후 표시됩니다. 성과를 0%로 간주하지 마세요.";
+  }
+}
+function renderForwardPerformance(data) {
+  const status = document.querySelector("#forwardPerformanceStatus");
+  if (!status) return;
+  const groups = document.querySelector("#forwardPerformanceRows"), recent = document.querySelector("#forwardPerformanceRecent");
+  groups.replaceChildren();
+  recent.replaceChildren();
+  if (!data) {
+    status.textContent = "분봉 성과 집계 자료를 아직 받지 못했습니다.";
+    return;
+  }
+  status.textContent = data.groups.some(group => group.completed) ? "편도 수수료·슬리피지를 적용한 모의 성과" : "완료된 분봉 평가가 쌓이면 성과를 표시합니다.";
+  const name = cohort => cohort === "final" ? "최종 추천" : "관찰 후보";
+  const ratio = (count, total) => total ? `${count}/${total} · ${percent(count / total * 100)}` : "—";
+  for (const group of data.groups) {
+    row(groups, [name(group.cohort), group.signals, group.completed, group.signals - group.settled,
+      ratio(group.hits, group.completed), percent(group.mean_net_pct), percent(group.excess_btc_pct),
+      ratio(group.missing, group.settled)]);
+  }
+  for (const item of data.recent) {
+    const stamp = new Date(item.entry_at).toLocaleString("ko-KR", {timeZone:"Asia/Seoul"});
+    row(recent, [name(item.cohort), item.name || item.market, stamp,
+      ({complete:"완료", missing:"자료 누락", pending:"대기"})[item.status] || "—", percent(item.peak_pct), percent(item.net_pct)]);
   }
 }
 Promise.all([loadSurge(),loadResearch()]);

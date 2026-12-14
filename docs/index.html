@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="비트코인 시장 국면과 알트코인 정량 지표 분석 대시보드">
   <title>Coin Signal Desk</title>
-  <link rel="stylesheet" href="styles.css?v=20261201-1">
+  <link rel="stylesheet" href="styles.css?v=market-features-1">
   <link rel="stylesheet" href="auth.css?v=20261006-4">
 </head>
 <body>
@@ -60,7 +60,39 @@
         <span class="detail-hint">상세차트 보기 <span aria-hidden="true">↗</span></span>
       </article>
     </section>
+    <section id="coinMarketExtras" class="panel market-feature" aria-labelledby="coinMarketExtrasTitle">
+      <h2 id="coinMarketExtrasTitle">호가 유동성·파생시장</h2>
+      <p role="status">거래소 자료를 확인하고 있습니다.</p>
+      <div class="market-feature-controls"><label>업비트 원화마켓 <select><option>KRW-BTC</option><option>KRW-ETH</option></select></label></div>
+      <div class="market-feature-scroll"><table>
+        <thead><tr><th>매수 1호가</th><th>매도 1호가</th><th>스프레드</th><th>매수 잔량 ±1%</th><th>매도 잔량 ±1%</th><th>관측시각</th></tr></thead>
+        <tbody><tr><td data-liquidity="bid">—</td><td data-liquidity="ask">—</td><td data-liquidity="spread">—</td><td data-liquidity="bidDepth">—</td><td data-liquidity="askDepth">—</td><td data-liquidity="stamp">—</td></tr></tbody>
+      </table></div>
+      <p class="market-feature-note">잔량은 중간 호가 기준 ±1% 범위의 주문 금액입니다. 조회한 호가가 범위 끝에 닿지 않으면 확인한 금액을 ‘이상’으로 표시합니다.</p>
+      <h3>USDT 무기한 선물</h3>
+      <div class="market-feature-scroll"><table>
+        <thead><tr><th>종목</th><th>거래소</th><th>펀딩비</th><th>미결제약정(코인)</th><th>미결제약정 금액</th><th>약 24시간 변화</th><th>관측시각</th></tr></thead><tbody data-derivatives></tbody>
+      </table></div>
+    </section>
     <section id="upbitPortfolio" class="account-portfolio" hidden aria-live="polite"></section>
+
+    <details id="marketAlerts" class="panel market-feature">
+      <summary>관심종목 가격·거래대금 알림</summary>
+      <p class="market-feature-note">대시보드 탭이 보일 때 약 5분마다 확인합니다. 주식 거래대금은 일봉 종가×거래량으로 추정하고, 코인은 업비트 일봉 거래대금을 사용합니다. 조건은 이 브라우저에 저장합니다.</p>
+      <form class="market-feature-controls">
+        <label>시장 <select name="market"><option value="kr">국내</option><option value="us">미국</option><option value="coin" selected>코인</option></select></label>
+        <label>종목 코드 <input name="symbol" required maxlength="20" placeholder="005930 / AAPL / BTC"></label>
+        <label>조건 <select name="kind"><option value="above">가격 이상</option><option value="below">가격 이하</option><option value="turnover">일봉 거래대금 배수 이상</option></select></label>
+        <label><span data-threshold-label>조건 가격</span> <input name="target" type="number" min="0.00000001" step="any" required></label>
+        <label>재알림 간격(분) <input name="cooldown" type="number" value="30" min="5" max="1440" required></label>
+        <button class="secondary-button" type="submit">조건 저장</button>
+      </form>
+      <div class="market-feature-controls">
+        <button class="secondary-button" type="button" data-notify>브라우저 알림 켜기</button>
+        <button class="secondary-button" type="button" data-check-alerts>지금 확인</button>
+      </div>
+      <p role="status"></p><ul></ul><div data-alert-log aria-live="polite"></div>
+    </details>
 
     <section class="section-block" aria-labelledby="recommendTitle">
       <div class="section-head">
@@ -150,6 +182,7 @@
         <div id="chartTooltip" class="chart-tooltip" hidden></div>
       </div>
       <div class="chart-legend"><span><i class="legend-up"></i>상승봉</span><span><i class="legend-down"></i>하락봉</span><span><i class="legend-band"></i>볼린저밴드</span><span><i class="legend-ema20"></i>EMA20</span><span><i class="legend-ema50"></i>EMA50</span><span><i class="legend-volume"></i>거래대금</span><span><i class="legend-macd"></i>MACD</span><span><i class="legend-signal"></i>Signal</span><span><i class="legend-hist"></i>Histogram</span><span><i class="legend-rsi"></i>RSI(14)</span></div>
+      <button id="coinChartAlert" type="button" class="secondary-button">이 종목 알림</button>
       <div class="detail-stats" id="detailStats"></div>
       <p class="dialog-note">선택한 봉 기준입니다. 볼린저밴드는 20개 봉·2표준편차, MACD는 12·26·9 EMA, RSI는 14개 봉 기준입니다. 진행 중인 봉은 미확정입니다.</p>
     </div>
@@ -188,6 +221,6 @@
   <script src="vendor/jszip.min.js"></script>
   <script src="portfolio-history.js?v=20261006-5"></script><script src="portfolio-export.js?v=20261128-1"></script>
   <script src="auth.js?v=20261128-1" defer></script>
-  <script src="chart-data.js?v=20261113-1" defer></script><script src="upbit-connect.js?v=20261128-1"></script><script src="app.js?v=20261201-1" defer></script>
+  <script src="chart-data.js?v=20261113-1" defer></script><script src="upbit-connect.js?v=20261128-1"></script><script src="coin-market-extras.js?v=1" defer></script><script src="market-alerts.js?v=1" defer></script><script src="app.js?v=20261214-1" defer></script>
 </body>
 </html>

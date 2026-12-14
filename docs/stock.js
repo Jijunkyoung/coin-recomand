@@ -226,7 +226,11 @@ function openChart(stock, stockMarket = market) {
   detailStock=stock;detailMarket=stockMarket;detailDays=30;
   $("#chartTitle").textContent=`${stock.name || stock.symbol} 상세차트`;
   $("#chartPrice").innerHTML=`조회가 ${currency(stock.price, stockMarket)} · <span class="price-change ${stock.return_1d==null?"":Number(stock.return_1d)>=0?"up":"down"}">일간 ${pct(stock.return_1d)}</span>`;
-  if(!$("#stockChartDialog").open)$("#stockChartDialog").showModal(); selectStockInterval("1d");
+  if(!$("#stockChartDialog").open)$("#stockChartDialog").showModal();
+  window.StockInsights?.open(stock, stockMarket);
+  const alert = $("#stockChartAlert");
+  if (alert) alert.onclick = () => window.MarketAlerts?.setContext(stockMarket, stock.symbol);
+  selectStockInterval("1d");
 }
 async function selectStockInterval(interval) {
   detailNavigation.cancelDrag();
@@ -264,6 +268,11 @@ function drawChart(hover=null){
   ctx.textAlign="left";ctx.textBaseline="top";ctx.fillStyle="#a8b8ce";ctx.fillText("MACD(12,26,9)",pad.left+5,macdTop+3);ctx.fillText("RSI(14)",pad.left+5,rsiTop+3);
   [0,Math.floor((rows.length-1)/2),rows.length-1].forEach((index,i)=>{ctx.textAlign=i===0?"left":i===2?"right":"center";ctx.fillText(rows[index].date,x(index),volBottom+5)});
   detailPlot={rows,pad,width,rsi:rs,macd:ml,signal:ms,hist:mh};$("#detailStats").innerHTML=metric("EMA20",currency(e20.at(-1),detailMarket))+metric("EMA50",currency(e50.at(-1),detailMarket))+metric("RSI",fmt(rs.at(-1),1))+metric("MACD",fmt(ml.at(-1),4))+metric("Signal",fmt(ms.at(-1),4))+metric("Histogram",fmt(mh.at(-1),4));
+  if (window.StockInsights) {
+    const { atrPct, adx } = window.StockInsights.trendMetrics(all.slice(0, end));
+    $("#detailStats").insertAdjacentHTML("beforeend", metric("ATR% (14)", atrPct == null ? "—" : fmt(atrPct, 2) + "%")
+      + metric("ADX (14)", fmt(adx, 1)));
+  }
   if(hover!=null&&rows[hover]){const cx=x(hover);ctx.beginPath();ctx.moveTo(cx,pad.top);ctx.lineTo(cx,rsiBottom);ctx.strokeStyle="rgba(237,244,255,.3)";ctx.setLineDash([3,3]);ctx.stroke();ctx.setLineDash([])}
 }
 
