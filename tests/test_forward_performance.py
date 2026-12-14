@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 from src import forward_performance as performance
-from src.market_extras import liquidity
+from src.market_extras import DAY_MS, HOUR_MS, liquidity, okx_derivatives
 from src.research import COSTS, net_return, timestamp
 
 
@@ -45,6 +45,23 @@ class ForwardPerformanceTest(unittest.TestCase):
         self.assertEqual((final["completed"], final["hits"], final["excess_btc_pct"]), (1, 1, 0))
         self.assertAlmostEqual(final["mean_net_pct"], net_return(100, 104, COSTS))
         self.assertEqual((watch["completed"], watch["missing"], watch["settled"]), (0, 1, 1))
+
+    @patch("src.market_extras.public_json")
+    def test_okx_compares_coin_oi_to_the_matching_contract_near_24h(self, fetch):
+        contract = "BTC-USDT-SWAP"
+        now = 1800000000000
+        fetch.side_effect = [
+            {"code": "0", "data": [{"instId": contract, "fundingRate": ".0001"}]},
+            {"code": "0", "data": [{"instId": contract, "oiCcy": "120", "oiUsd": "1000", "ts": str(now)}]},
+            {"code": "0", "data": [
+                [str(now - DAY_MS + 2 * HOUR_MS), "5", "2", "10"],
+                [str(now - DAY_MS - HOUR_MS // 2), "500", "100", "700"],
+            ]},
+        ]
+        result = okx_derivatives("BTCUSDT")
+        self.assertAlmostEqual(result["change_24h_pct"], 20)
+        self.assertEqual(result["open_interest"], 120)
+        self.assertEqual(fetch.call_args.args[1]["instId"], contract)
 
     def test_orderbook_depth_uses_amount_and_labels_partial_coverage(self):
         orderbook = {"timestamp": 42, "orderbook_units": [

@@ -7,6 +7,9 @@ import requests
 
 UPBIT = "https://api.upbit.com"
 BYBIT = "https://api.bybit.com"
+OKX = "https://www.okx.com"
+DAY_MS = 86400000
+HOUR_MS = 3600000
 
 
 def numeric(value):
@@ -38,6 +41,18 @@ def liquidity(book):
             "ask_coverage": units[-1]["ask_price"] >= mid * 1.01, "timestamp_ms": book.get("timestamp")}
 
 
+def change_24h(current, stamp, history):
+    if current is None or stamp is None:
+        return None
+    target = stamp - DAY_MS
+    matches = [(abs(at - target), amount) for at, amount in history
+               if at is not None and amount is not None and amount > 0 and abs(at - target) <= HOUR_MS]
+    if not matches:
+        return None
+    _, reference = min(matches)
+    return (current / reference - 1) * 100
+
+
 def derivatives(symbol):
     params = {"category": "linear", "symbol": symbol}
     ticker = public_json(f"{BYBIT}/v5/market/tickers", params)
@@ -56,10 +71,9 @@ def derivatives(symbol):
     try:
         history = public_json(f"{BYBIT}/v5/market/open-interest", {**params, "intervalTime": "1h", "limit": 26})
         rows = history.get("result", {}).get("list", [])
-        if len(rows) >= 25 and output["open_interest"] is not None:
-            base, stamp = numeric(rows[24].get("openInterest")), numeric(rows[24].get("timestamp"))
-            if base and stamp and output["timestamp_ms"] and abs(output["timestamp_ms"] - stamp - 86400000) <= 3900000:
-                output["change_24h_pct"] = (output["open_interest"] / base - 1) * 100
+        output["change_24h_pct"] = change_24h(output["open_interest"], output["timestamp_ms"], (
+            (numeric(row.get("timestamp")), numeric(row.get("openInterest"))) for row in rows
+        ))
     except (requests.RequestException, ValueError, KeyError, TypeError):
         pass
     return output
@@ -68,8 +82,8 @@ def derivatives(symbol):
 def okx_derivatives(symbol):
     instrument = symbol.removesuffix("USDT") + "-USDT-SWAP"
     fields = {"instId": instrument}
-    funding = public_json("https://www.okx.com/api/v5/public/funding-rate", fields)
-    interest = public_json("https://www.okx.com/api/v5/public/open-interest", {**fields, "instType": "SWAP"})
+    funding = public_json(f"{OKX}/api/v5/public/funding-rate", fields)
+    interest = public_json(f"{OKX}/api/v5/public/open-interest", {**fields, "instType": "SWAP"})
     if funding.get("code") != "0" or interest.get("code") != "0":
         return None
     rate = next((item for item in funding.get("data", []) if item.get("instId") == instrument), None)
@@ -77,12 +91,22 @@ def okx_derivatives(symbol):
     if not rate or not position:
         return None
     percent = numeric(rate.get("fundingRate"))
-    return {"source": "OKX", "quote_currency": "USD",
-            "funding_pct": percent * 100 if percent is not None else None,
-            "open_interest": numeric(position.get("oiCcy")),
-            "open_interest_value": numeric(position.get("oiUsd")),
-            "change_24h_pct": None, "next_funding_ms": numeric(rate.get("nextFundingTime")),
-            "timestamp_ms": numeric(position.get("ts"))}
+    output = {"source": "OKX", "quote_currency": "USD",
+              "funding_pct": percent * 100 if percent is not None else None,
+              "open_interest": numeric(position.get("oiCcy")),
+              "open_interest_value": numeric(position.get("oiUsd")),
+              "change_24h_pct": None, "next_funding_ms": numeric(rate.get("nextFundingTime")),
+              "timestamp_ms": numeric(position.get("ts"))}
+    try:
+        history = public_json(f"{OKX}/api/v5/rubik/stat/contracts/open-interest-history",
+                              {**fields, "period": "1H", "limit": "28"})
+        if history.get("code") == "0":
+            output["change_24h_pct"] = change_24h(output["open_interest"], output["timestamp_ms"], (
+                (numeric(row[0]), numeric(row[2])) for row in history.get("data", []) if len(row) >= 3
+            ))
+    except (requests.RequestException, ValueError, KeyError, TypeError):
+        pass
+    return output
 
 
 def write_snapshot(directory, report):
