@@ -8,6 +8,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from statistics import mean
 
+from . import forward_performance
+
 VERSION = "research-v1"
 HORIZONS = (1, 3, 7)
 SURGE_VERSION = "surge-track-v1"
@@ -362,6 +364,7 @@ def update(state, report, prices):
     for record in records:
         settle(record, prices, now)
     update_surge_tracking(state, report, prices, now)
+    forward_performance.capture(state, report, now, _surge_window(now))
     day = now.astimezone(timezone(timedelta(hours=9))).date().isoformat()
     if not any(d["day"] == day for d in state["daily"]):
         prior = next((d["coins"] for d in reversed(state["daily"])
@@ -412,6 +415,7 @@ def summary(state):
             "status": "모의 연구·수익성 미검증", "observed_days": len(state.get("daily", [])),
             "model": state.get("model"), "comparisons": rows,
             "surge_tracking": surge_tracking_summary(state),
+            "forward_performance": forward_performance.summary(state),
             "recent": list(reversed(records[-100:])),
             "limitations": ["표의 값은 신호별 평균이며 복리·계좌 수익률이 아닙니다. 중복 보유와 자금 한도는 아직 모델링하지 않습니다.",
                             "BTC는 동일 진입·청산 기간 비교이며 장기 매수보유 지수가 아닙니다. 현금 수익률 기준은 0%입니다.",
@@ -448,6 +452,7 @@ def main():
     # Observation time reflects when quotes became available, never the start of a long analysis.
     report["generated_at"] = datetime.now(timezone.utc).isoformat()
     state = update(state, report, prices)
+    forward_performance.settle(state, timestamp(report["generated_at"]), timestamp, net_return, COSTS)
     path.parent.mkdir(exist_ok=True)
     temporary = path.with_suffix(".tmp")
     temporary.write_text(json.dumps(state, ensure_ascii=False, allow_nan=False))

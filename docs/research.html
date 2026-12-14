@@ -29,7 +29,7 @@
   <ul id="surgeLimitations" class="compact-limitations"></ul>
 </section>
 <section class="panel tracking-panel" aria-labelledby="trackingTitle">
-  <div class="surge-heading"><div><span class="eyebrow">FORWARD OUTCOME TRACKING</span><h2 id="trackingTitle">추천 이후 실제 등락·변화 요인</h2></div><span class="research-badge">실제 주문 없음</span></div>
+  <div class="surge-heading"><div><span class="eyebrow">FORWARD OUTCOME TRACKING</span><h2 id="trackingTitle">기존 시세 스냅샷 추적</h2></div><span class="research-badge">실제 주문 없음</span></div>
   <p id="trackingStatus" role="status">1·4·12·24시간 실제 가격 변화를 확인하고 있습니다.</p>
   <div class="surge-metrics" aria-label="급등 추천 추적 요약">
     <div><span>고정 추천</span><strong id="trackingSignals">—</strong></div>
@@ -42,10 +42,18 @@
   </div>
   <p id="trackingCauseNote">* 뉴스·개발·거래대금·시장 동조 여부를 비교한 정황이며 인과관계를 확정하지 않습니다.</p>
 </section>
+<section class="panel" aria-labelledby="forwardPerformanceTitle">
+  <h2 id="forwardPerformanceTitle">최종 추천과 관찰 후보의 24시간 성과</h2>
+  <p>한국시간 6시간 구간마다 첫 신호를 저장합니다. 기록 뒤 첫 5분 경계의 시가로 진입을 가정하고, 정확히 24시간 구간의 마지막 5분봉 종가로 평가합니다. +10% 도달률은 구간 최고가 기준입니다.</p>
+  <p id="forwardPerformanceStatus" role="status">성과를 불러오는 중입니다.</p>
+  <div class="table-scroll"><table><thead><tr><th>분류</th><th>전체</th><th>완료</th><th>대기</th><th>+10% 도달</th><th>평균 순수익</th><th>BTC 대비</th><th>누락률</th></tr></thead><tbody id="forwardPerformanceRows"></tbody></table></div>
+  <details><summary>최근 신호와 결과</summary><div class="table-scroll"><table><thead><tr><th>분류</th><th>종목</th><th>진입 기준시각(KST)</th><th>상태</th><th>구간 최고</th><th>순수익</th></tr></thead><tbody id="forwardPerformanceRecent"></tbody></table></div></details>
+  <p>관찰 후보에서 최종 추천과 겹치는 종목은 제외합니다. 누락률은 완료·누락 합계 기준이며 집계는 적용 이후 신호부터 시작합니다.</p>
+</section>
 <section class="panel"><h2>모의 연구 · 수익성 미검증</h2><p id="status" role="status">연구 데이터 확인 중…</p><p id="model"></p><p id="costs"></p><p>주 평가 기간: 3일 · 보조 평가: 1일 / 7일 · 현금 기준 0%</p></section>
 <section class="panel"><h2>전략별 비용 차감 성과</h2><label for="horizon">보유 기간 </label><select id="horizon"><option value="1">1일</option><option value="3" selected>3일 (주 평가)</option><option value="7">7일</option></select>
 <p>신호별 평균입니다. 계좌 누적 수익률이나 독립 표본의 통계적 유의성을 뜻하지 않습니다.</p>
 <div class="table-scroll" tabindex="0" role="region" aria-label="전략 성과 비교"><table><thead><tr><th>전략</th><th>신호</th><th>평가 완료</th><th>가격 누락</th><th>평균 순수익</th><th>승률</th><th>BTC 대비</th><th>비용 2배</th><th>관측 최대 낙폭</th></tr></thead><tbody id="comparisons"></tbody></table></div></section>
 <section class="panel"><h2>최근 고정 기록 (최대 100건)</h2><div class="table-scroll" tabindex="0" role="region" aria-label="추천 이력"><table><thead><tr><th>관측 시각 (KST)</th><th>마켓</th><th>전략</th><th>실험 확률*</th><th>상태</th><th>3일 순수익</th></tr></thead><tbody id="recent"></tbody></table></div><p>* 비용 차감 후 3일 수익이 양수일 실험 모델 출력입니다. 확률 보정 전이며 투자 성공 확률로 해석하면 안 됩니다.</p></section>
 <section class="panel"><h2>검증 기준과 한계</h2><ul id="limitations"></ul><p>관심·뉴스 전략: 전일 대비 노출률 2배 이상 + 2개 이상 커뮤니티 언급 + BTC 대비 7일 강세 + 관련 공식 발표 존재 + 위험 필터 통과. 공식 발표의 호재 여부는 아직 판정하지 않습니다.</p><p>자료를 쌓고 시간순 실험 평가를 진행하는 1차 버전입니다. 자동 실거래·학습 모델 자동 승격은 지원하지 않습니다.</p></section></main>
-<script src="research.js?v=20261005-1"></script></body></html>
+<script src="research.js?v=20261214-1"></script></body></html>

@@ -584,6 +584,8 @@ function openDetailChart(coin) {
   $("#chartTitle").textContent = `${coin.name || "비트코인"} 상세차트`;
   $("#chartPrice").innerHTML = `현재 ₩${fmt(coin.price, 4)} · ${dailyChangeMarkup(coin.return_1d)}`;
   const dialog = $("#chartDialog"); dialog.showModal();
+  const alert = $("#coinChartAlert");
+  if (alert) alert.onclick = () => window.MarketAlerts?.setContext("coin", coin.market || coin.symbol || "BTC");
   selectCoinInterval("1d");
 }
 
