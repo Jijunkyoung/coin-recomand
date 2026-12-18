@@ -114,6 +114,8 @@ jobs:
         run: python scripts/restore_research.py
       - name: Generate latest analysis
         env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          KIS_SCHEDULER_KEY: ${{ secrets.KIS_SCHEDULER_KEY }}
           COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
           COINMARKETCAL_API_KEY: ${{ secrets.COINMARKETCAL_API_KEY }}
           GLASSNODE_API_KEY: ${{ secrets.GLASSNODE_API_KEY }}

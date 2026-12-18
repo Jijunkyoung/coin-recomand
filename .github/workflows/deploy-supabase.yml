@@ -117,3 +117,5 @@ jobs:
         run: supabase functions deploy owner-settings --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt
       - name: Deploy Upbit portfolio function
         run: supabase functions deploy upbit-portfolio --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt
+      - name: Deploy scheduled public market data function
+        run: supabase functions deploy public-market-feed --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt

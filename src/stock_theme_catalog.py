@@ -4,10 +4,13 @@ from __future__ import annotations
 import csv
 import gzip
 import hashlib
+import hmac
 import io
 import json
 import math
+import os
 import re
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -106,9 +109,53 @@ def collect_kr(now):
     return day, result
 
 
+def us_feed(feed, parse):
+    base = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
+    secret = os.getenv("KIS_SCHEDULER_KEY", "").strip()
+    if secret and re.fullmatch(r"https://[a-z0-9]+\.supabase\.co", base):
+        stamp = str(int(time.time()))
+        signature = hmac.new(secret.encode(), f"public-market-feed:{feed}:{stamp}".encode(), "sha256").hexdigest()
+        headers = {"x-market-feed-time": stamp, "x-market-feed-signature": signature, "x-region": "ap-southeast-1"}
+        try:
+            response = requests.get(f"{base}/functions/v1/public-market-feed", params={"feed": feed},
+                                    headers=headers, timeout=32, allow_redirects=False)
+            if response.status_code != 200:
+                reason = "invalid response"
+                try:
+                    error = response.json()
+                    reported = error.get("reason")
+                    if isinstance(reported, str) and reported in {
+                        "scheduler authentication", "Nasdaq HTTP response", "Nasdaq response is not JSON",
+                        "Nasdaq timeout", "Nasdaq connection",
+                    }:
+                        reason = reported
+                    upstream = error.get("upstreamStatus")
+                    if isinstance(upstream, int):
+                        reason += f" · upstream HTTP {upstream}"
+                except (ValueError, AttributeError):
+                    pass
+                raise ValueError(f"HTTP {response.status_code} · {reason}")
+            result = parse(response.json())
+            if not result[-1]:
+                raise ValueError("empty feed")
+            print(f"us: Nasdaq {feed} 수집 성공 · Supabase · {len(result[-1])}개")
+            return result
+        except (requests.RequestException, ValueError) as error:
+            detail = str(error) if type(error) is ValueError else type(error).__name__
+            print(f"us: Nasdaq {feed} 중계 미수집 · {detail}")
+    response = get(f"{US_DATA}/{feed}", params=US_PARAMS, headers=US_HEADERS, timeout=25)
+    result = parse(response.json())
+    if result[-1]:
+        print(f"us: Nasdaq {feed} 수집 성공 · 직접 연결 · {len(result[-1])}개")
+    return result
+
+
 def collect_us():
-    response = get(f"{US_DATA}/stocks", params=US_PARAMS, headers=US_HEADERS, timeout=25)
-    data = response.json().get("data") or {}
+    return us_feed("stocks", parse_us_stocks)
+
+
+def parse_us_stocks(payload):
+    data = payload.get("data") or {}
     rows = data.get("rows") or (data.get("table") or {}).get("rows") or []
     total = amount(data.get("totalrecords"))
     if not rows or (total and len(rows) < total):
@@ -126,8 +173,11 @@ def collect_us():
 
 
 def collect_us_funds():
-    response = get(f"{US_DATA}/etf", params=US_PARAMS, headers=US_HEADERS, timeout=25)
-    data = response.json().get("data") or {}
+    return us_feed("etf", parse_us_funds)
+
+
+def parse_us_funds(payload):
+    data = payload.get("data") or {}
     at = str(data.get("dataAsOf") or "").split()
     if not at:
         return "Nasdaq ETF", None, {}
