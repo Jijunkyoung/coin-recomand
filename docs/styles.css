@@ -74,6 +74,10 @@ footer { border-top:1px solid var(--line); padding:20px; color:var(--muted); tex
 .market-nav a { min-width:96px; padding:9px 15px; border:1px solid var(--line); border-radius:999px; color:var(--muted); background:rgba(255,255,255,.025); font-size:.82rem; font-weight:800; text-align:center; text-decoration:none; }
 .market-nav a:hover,.market-nav a:focus-visible { border-color:var(--blue); color:var(--text); outline:none; }
 .market-nav a.active { border-color:#518cff; color:white; background:linear-gradient(135deg,#347cff,#235ab4); }
+@media (max-width:560px) {
+  .market-nav { width:calc(100% - 24px); gap:5px; }
+  .market-nav a { flex:1; min-width:0; padding:9px 4px; font-size:.75rem; }
+}
 .error-card { grid-column:1/-1; padding:28px; border:1px solid var(--red); border-radius:14px; color:#ffc2c7; background:rgba(255,107,120,.07); }
 .clickable-card { position: relative; cursor: pointer; transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
 .clickable-card:hover { transform: translateY(-3px); border-color: #3e67a5; box-shadow: 0 20px 55px rgba(0,0,0,.28); }

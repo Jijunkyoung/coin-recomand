@@ -103,7 +103,7 @@
     rows.replaceChildren();
     sources.hidden = true;
     if (agenda.hidden) return;
-    const market = document.body.dataset.stockMarket;
+    const market = agenda.dataset.holdingsMarket || "kr";
     const us = market === "us";
     agenda.querySelector("[data-agenda-note]").textContent = us
       ? "미국 발표 예정은 현지 날짜 기준입니다. 수집 범위 내 보유종목을 표시합니다."
@@ -158,7 +158,7 @@
 
   window.addEventListener("kis-portfolio-sync", event => showAgenda(event.detail));
   window.addEventListener("coin-auth-change", () => showAgenda(window.CoinAuth?.portfolio));
-  window.addEventListener("stock-page-market-change", () => showAgenda(window.CoinAuth?.portfolio));
+  window.addEventListener("stock-holdings-market-change", () => showAgenda(window.CoinAuth?.portfolio));
   if (window.CoinAuth?.portfolio) showAgenda(window.CoinAuth.portfolio);
   window.StockInsights = { open, trendMetrics, relativeStrength };
 })();

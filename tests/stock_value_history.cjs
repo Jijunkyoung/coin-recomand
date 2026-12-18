@@ -53,7 +53,7 @@ const { parseHTML } = require("linkedom");
   assert.equal(valueButton("kr").getAttribute("aria-pressed"), "true");
   assert.equal(digits(amount(dates[0])), "500");
   valueButton("us").click();
-  window.dispatchEvent(new window.CustomEvent("stock-page-market-change", { detail: "kr" }));
+  window.dispatchEvent(new window.CustomEvent("stock-holdings-market-change", { detail: "kr" }));
   assert.equal(valueButton("us").getAttribute("aria-pressed"), "true");
   assert.match(amount(dates[0]), /US\$2\.00|\$2\.00/);
 
