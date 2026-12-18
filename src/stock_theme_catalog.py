@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import gzip
 import hashlib
 import io
 import json
@@ -23,6 +24,8 @@ US_HEADERS = {"Accept": "application/json", "Origin": "https://www.nasdaq.com",
               "Referer": "https://www.nasdaq.com/market-activity/stocks/screener",
               "User-Agent": "coin-recomand/1.0"}
 US_PARAMS = {"tableonly": "false", "limit": 25, "download": "true"}
+US_SEED = Path(__file__).resolve().parents[1] / "config" / "stock-theme-us-last-success.json.gz"
+MAX_QUOTE_CACHE_AGE = timedelta(days=5)
 SOURCES = {"kr": "KRX 시세·기업정보 (FinanceDataReader)", "us": "Nasdaq Stock Screener"}
 # Match specific business descriptions and products. Broad provider sectors are
 # retained as a fallback when the description does not support a finer theme.
@@ -56,8 +59,8 @@ def symbol_key(symbol):
     return re.sub(r"[/\-]", ".", str(symbol).strip().upper())
 
 
-def get(url, **kwargs):
-    response = requests.get(url, timeout=12, **kwargs)
+def get(url, timeout=12, **kwargs):
+    response = requests.get(url, timeout=timeout, **kwargs)
     response.raise_for_status()
     return response
 
@@ -104,7 +107,7 @@ def collect_kr(now):
 
 
 def collect_us():
-    response = get(f"{US_DATA}/stocks", params=US_PARAMS, headers=US_HEADERS)
+    response = get(f"{US_DATA}/stocks", params=US_PARAMS, headers=US_HEADERS, timeout=25)
     data = response.json().get("data") or {}
     rows = data.get("rows") or (data.get("table") or {}).get("rows") or []
     total = amount(data.get("totalrecords"))
@@ -123,7 +126,7 @@ def collect_us():
 
 
 def collect_us_funds():
-    response = get(f"{US_DATA}/etf", params=US_PARAMS, headers=US_HEADERS)
+    response = get(f"{US_DATA}/etf", params=US_PARAMS, headers=US_HEADERS, timeout=25)
     data = response.json().get("data") or {}
     at = str(data.get("dataAsOf") or "").split()
     if not at:
@@ -190,6 +193,95 @@ def build_catalog(market, listed, settings, provider, day, now):
             "labels": {key: value for key, value in labels.items() if key in used}, "symbols": rows}
 
 
+def read_previous(path, market):
+    try:
+        previous = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        try:
+            previous = json.loads(download(PUBLIC_BASE + path.name))
+        except (OSError, ValueError):
+            return {}
+    return previous if isinstance(previous, dict) and previous.get("market") == market else {}
+
+
+def read_us_seed():
+    try:
+        with gzip.open(US_SEED, "rt", encoding="utf-8") as handle:
+            seed = json.load(handle)
+    except (OSError, ValueError):
+        return {}
+    rows = []
+    fund_count = 0
+    for symbol, themes, price, change, turnover, is_supplemental in seed["rows"]:
+        row = dict(symbol=symbol, themes=themes, price=price, return_1d=change, turnover=turnover)
+        if is_supplemental:
+            row.update(quote_date=seed["supplemental_date"], quote_source=seed["supplemental_source"])
+            fund_count += 1
+        rows.append(row)
+    return {**seed, "symbols": rows, "session": None, "supplemental_count": fund_count}
+
+
+def recent_snapshot_at(snapshot, field, now):
+    try:
+        at = datetime.fromisoformat(snapshot.get(field) or snapshot["observed_at"])
+        if timedelta(0) <= now - at <= MAX_QUOTE_CACHE_AGE:
+            return at
+    except (KeyError, TypeError, ValueError):
+        pass
+    return None
+
+
+def restore_catalog_data(catalog, snapshots, now):
+    rows = catalog["symbols"]
+    previous_rows = [{row["symbol"]: row for row in snapshot.get("symbols", [])} for snapshot in snapshots]
+    for row in rows:
+        if not row["themes"]:
+            for snapshot, index in zip(snapshots, previous_rows):
+                saved = index.get(row["symbol"], {})
+                if saved.get("themes"):
+                    row["themes"] = saved["themes"]
+                    for key in row["themes"]:
+                        if key in snapshot.get("labels", {}):
+                            catalog["labels"].setdefault(key, snapshot["labels"][key])
+                    break
+    for supplemental in (False, True):
+        count_key = "supplemental_count" if supplemental else "quote_count"
+        stamp_key = "supplemental_observed_at" if supplemental else "quote_observed_at"
+        if catalog.get(count_key):
+            continue
+        candidates = []
+        for snapshot, index in zip(snapshots, previous_rows):
+            stamp = recent_snapshot_at(snapshot, stamp_key, now)
+            if not stamp:
+                continue
+            available = {symbol: row for symbol, row in index.items()
+                         if bool(row.get("quote_source")) == supplemental
+                         and (amount(row.get("price")) or 0) > 0 and amount(row.get("return_1d")) is not None}
+            if available:
+                candidates.append((stamp, snapshot, available))
+        if not candidates:
+            continue
+        stamp, snapshot, available = max(candidates, key=lambda item: item[0])
+        restored = 0
+        for row in rows:
+            old = available.get(row["symbol"])
+            if not old or (row.get("price") or 0) > 0 and row.get("return_1d") is not None:
+                continue
+            for key in ("price", "return_1d", "turnover", "quote_date", "quote_source"):
+                if key in old:
+                    row[key] = old[key]
+            restored += 1
+        if not restored:
+            continue
+        catalog.update({count_key: restored, stamp_key: stamp.isoformat()})
+        if supplemental:
+            catalog.update(supplemental_date=snapshot.get("supplemental_date"),
+                           supplemental_source=snapshot.get("supplemental_source"), supplemental_cached=True)
+        else:
+            catalog.update(session=snapshot.get("session"), source=snapshot.get("source") or catalog["source"],
+                           quote_cached=True)
+
+
 def write_catalogs(output: Path, settings: dict) -> dict:
     now = datetime.now(timezone.utc)
     catalogs = {}
@@ -205,37 +297,25 @@ def write_catalogs(output: Path, settings: dict) -> dict:
             master_count = len(listed)
             try:
                 day, provider = job.result()
-            except (requests.RequestException, ValueError):
+            except (requests.RequestException, ValueError) as error:
+                print(f"{market}: 테마 시세 수집 실패 · {type(error).__name__}")
                 day, provider = None, {}
             if not listed:
                 listed = settings[market].get("universe", [])
-            # Keep previously collected classifications when the current source is
-            # sparse or unavailable. Never copy previous quotes into this snapshot.
             path = output / f"stock-themes-{market}.json"
             catalog = build_catalog(market, listed, settings, provider, day, now)
-            try:
-                previous = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                try:
-                    previous = json.loads(download(PUBLIC_BASE + path.name))
-                    if previous.get("market") != market:
-                        previous = {}
-                except (OSError, ValueError):
-                    previous = {}
-            old = {row["symbol"]: row["themes"] for row in previous.get("symbols", [])}
-            for row in catalog["symbols"]:
-                if not row["themes"] and row["symbol"] in old:
-                    row["themes"] = old[row["symbol"]]
-                    for key in row["themes"]:
-                        if key in previous.get("labels", {}):
-                            catalog["labels"].setdefault(key, previous["labels"][key])
+            previous = read_previous(path, market)
             catalog["master_count"] = master_count
             catalog["quote_count"] = sum(row["price"] is not None and row["price"] > 0
                                          and row["return_1d"] is not None for row in catalog["symbols"])
             try:
                 add_fund_quotes(catalog, *fund_jobs[market].result())
-            except (requests.RequestException, ValueError):
-                pass
+            except (requests.RequestException, ValueError) as error:
+                print(f"{market}: ETF 시세 수집 실패 · {type(error).__name__}")
+            snapshots = [previous]
+            if market == "us" and (not catalog["quote_count"] or not catalog.get("supplemental_count")):
+                snapshots.append(read_us_seed())
+            restore_catalog_data(catalog, snapshots, now)
             catalogs[market] = catalog
             path.write_text(json.dumps(catalog, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     return catalogs

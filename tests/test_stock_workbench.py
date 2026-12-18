@@ -4,7 +4,7 @@ from email.utils import format_datetime
 from unittest.mock import patch
 
 from src.stock_analysis import KisDataClient
-from src.stock_theme_catalog import add_fund_quotes, build_catalog
+from src.stock_theme_catalog import add_fund_quotes, build_catalog, restore_catalog_data
 from src.stock_workbench import attach_themes, parse_theme_news, screening_metrics
 
 NOW = datetime(2026, 11, 25, 2, tzinfo=timezone.utc)
@@ -72,6 +72,24 @@ class StockWorkbenchTests(unittest.TestCase):
         catalog["session"] = None
         attach_themes(report, settings, [], NOW, catalog)
         self.assertIsNone(report["theme_board"]["themes"][0]["relative"])
+
+    def test_bulk_quote_fallback_preserves_observed_time_and_expires(self):
+        listed = [{"symbol": "A", "name": "A", "exchange": "NAS"}]
+        at = NOW - timedelta(days=2)
+        previous = build_catalog("us", listed, {}, {"A": {"sector": "Energy", "price": 20, "return_1d": 2}}, None, at)
+        catalog = build_catalog("us", listed, {}, {}, None, NOW)
+        catalog.update(master_count=1, quote_count=0)
+        restore_catalog_data(catalog, [previous], NOW)
+        self.assertEqual(catalog["symbols"][0]["themes"], ["energy"])
+        self.assertEqual(catalog["quote_count"], 1)
+        self.assertEqual(catalog["quote_observed_at"], at.isoformat())
+        self.assertTrue(catalog["quote_cached"])
+        new = build_catalog("us", listed, {}, {}, None, NOW + timedelta(days=4))
+        new.update(master_count=1, quote_count=0)
+        restore_catalog_data(new, [catalog], NOW + timedelta(days=4))
+        self.assertEqual(new["symbols"][0]["themes"], ["energy"])
+        self.assertEqual(new["quote_count"], 0)
+        self.assertIsNone(new["symbols"][0]["price"])
 
     def test_public_news_has_strict_24h_window_and_requires_publication_time(self):
         valid = format_datetime(NOW-timedelta(hours=23))
