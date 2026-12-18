@@ -123,10 +123,14 @@ def attach_catalog_themes(report: dict, catalog: dict, news: list[dict], benchma
                                  -(row["return_1d"] or 0), row["label"]))
     scope = "상장 종목마스터" if catalog["master_count"] else "기본 목록 (종목마스터 미수집)"
     source = catalog["source"] if has_bulk_quotes else "한국투자증권 정기 분석 종목 (전체 시세 미수집)"
+    if catalog.get("quote_cached"):
+        source += " · 최근 수집본 (이번 수집 실패)"
     if has_bulk_quotes and not day:
         source += " · 조회 스냅샷 (거래일 미제공)"
     fund_count = catalog.get("supplemental_count", 0)
     fund_details = catalog.get("supplemental_date") or "거래일 미제공"
+    if catalog.get("supplemental_cached"):
+        fund_details += " · 최근 수집본"
     funds = (f" 별도 ETF 시세 {fund_count:,}개 ({catalog.get('supplemental_source')}, {fund_details})는 구성종목에서 표시합니다."
              if fund_count else "")
     note = (f"{scope} {len(catalog['symbols']):,}개 · 일간 시세 {catalog['quote_count']:,}개 일괄 수집 · {source}."
@@ -134,7 +138,7 @@ def attach_catalog_themes(report: dict, catalog: dict, news: list[dict], benchma
             " 여러 테마에 속한 종목은 테마별로 집계합니다." + funds)
     report["theme_board"] = {"themes": themes, "news": [item for item in news if item.get("market") == report["market"]],
                              "benchmark": (report.get("benchmark") or {}).get("name"), "note": note,
-                             "observed_at": catalog["observed_at"] if has_bulk_quotes else None}
+                             "observed_at": (catalog.get("quote_observed_at") or catalog["observed_at"]) if has_bulk_quotes else None}
 
 
 def parse_theme_news(text: str, sector_id: str, label: str, now: datetime, market: str = "") -> list[dict]:
