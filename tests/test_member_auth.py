@@ -1,4 +1,5 @@
 import os
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -230,8 +231,10 @@ class MemberAuthTests(unittest.TestCase):
     def test_research_tab_is_next_to_coin(self):
         for name in ("index.html", "stocks.html", "research.html"):
             page = (ROOT / "docs" / name).read_text(encoding="utf-8")
-            self.assertLess(page.index('href="index.html"'), page.index('href="research.html"'))
-            self.assertLess(page.index('href="research.html"'), page.index('href="stocks.html"'))
+            menu = page.split('<nav class="market-nav"', 1)[1].split("</nav>", 1)[0]
+            links = re.findall(r'<a href="([^"]+)"', menu)
+            expected_stock_url = "stocks.html#stockExplore" if name == "stocks.html" else "stocks.html"
+            self.assertEqual(links, ["index.html", "research.html", expected_stock_url, "stocks.html#investments"])
 
 
 if __name__ == "__main__":
