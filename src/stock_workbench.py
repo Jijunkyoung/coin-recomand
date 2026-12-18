@@ -45,7 +45,7 @@ def screening_metrics(history: list[dict], now: datetime | None = None) -> dict:
     return result
 
 
-def attach_themes(report: dict, settings: dict, news: list[dict], now: datetime | None = None) -> None:
+def attach_themes(report: dict, settings: dict, news: list[dict], now: datetime | None = None, catalog: dict | None = None) -> None:
     market = report["market"]
     definitions = settings.get("sectors", {})
     latest = (report.get("benchmark") or {}).get("history", [])
@@ -54,6 +54,9 @@ def attach_themes(report: dict, settings: dict, news: list[dict], now: datetime 
     for stock in report.get("rankings", []):
         stock["screening"] = screening_metrics(stock.get("history", []), now)
         stock["sector_ids"] = [key for key, definition in definitions.items() if stock["symbol"] in definition.get(market, [])]
+    if catalog:
+        attach_catalog_themes(report, catalog, news, date, benchmark_return)
+        return
     themes = []
     for key, definition in definitions.items():
         expected = set(definition.get(market, []))
@@ -78,6 +81,60 @@ def attach_themes(report: dict, settings: dict, news: list[dict], now: datetime 
     report["theme_board"] = {"themes": themes, "news": [row for row in news if row.get("market") == market and row["sector_id"] in {x["id"] for x in themes}],
                              "benchmark": (report.get("benchmark") or {}).get("name"),
                              "note": "설정된 분석종목 범위 · 같은 관측일의 일간 등락률 단순평균. 테마 간 종목 중복 가능. 거래대금은 종가×거래량 추정치이며 실제 체결대금이 아닙니다. 52주는 252개 일봉 기준입니다."}
+
+
+def attach_catalog_themes(report: dict, catalog: dict, news: list[dict], benchmark_date, benchmark_return):
+    labels = {**catalog["labels"], "unclassified": "미분류"}
+    memberships = {row["symbol"]: row["themes"] for row in catalog["symbols"]}
+    for stock in report.get("rankings", []):
+        if stock["symbol"] in memberships:
+            stock["sector_ids"] = memberships[stock["symbol"]]
+    groups = {}
+    ranked = {stock["symbol"]: stock for stock in report.get("rankings", [])}
+    day = catalog["session"]
+    has_bulk_quotes = catalog["quote_count"] > 0
+    if not has_bulk_quotes:
+        day = benchmark_date
+    for row in catalog["symbols"]:
+        if not has_bulk_quotes:
+            fallback = ranked.get(row["symbol"], {})
+            screening = fallback.get("screening", {})
+            if day and screening.get("date") == day:
+                row = {**row, "price": fallback.get("price"), "return_1d": fallback.get("return_1d"),
+                       "turnover": screening.get("estimated_turnover")}
+        for key in row["themes"] or ["unclassified"]:
+            groups.setdefault(key, []).append(row)
+    themes = []
+    for key, listed in groups.items():
+        members = [row for row in listed if not row.get("quote_source") and (number(row["price"]) or 0) > 0
+                   and number(row["return_1d"]) is not None]
+        value = statistics.mean(row["return_1d"] for row in members) if members else None
+        amounts = [row["turnover"] for row in members if row["turnover"] is not None]
+        turnover = sum(amounts) if amounts else None
+        leaders = sorted(members, key=lambda row: (-row["return_1d"], -(row["turnover"] or 0), row["symbol"]))[:10]
+        themes.append({"id": key, "label": labels.get(key, key), "date": day, "count": len(members),
+                       "expected_count": len(listed), "return_1d": value,
+                       "relative": value - benchmark_return if value is not None and day and day == benchmark_date and benchmark_return is not None else None,
+                       "breadth": 100 * sum(row["return_1d"] > 0 for row in members) / len(members) if members else None,
+                       "estimated_turnover": turnover, "turnover_coverage": len(amounts),
+                       "concentration": 100 * max(amounts) / turnover if turnover else None,
+                       "leaders": [{field: row[field] for field in ("symbol", "name", "exchange", "price", "return_1d")} for row in leaders]})
+    themes.sort(key=lambda row: (row["id"] == "unclassified", row["return_1d"] is None,
+                                 -(row["return_1d"] or 0), row["label"]))
+    scope = "상장 종목마스터" if catalog["master_count"] else "기본 목록 (종목마스터 미수집)"
+    source = catalog["source"] if has_bulk_quotes else "한국투자증권 정기 분석 종목 (전체 시세 미수집)"
+    if has_bulk_quotes and not day:
+        source += " · 조회 스냅샷 (거래일 미제공)"
+    fund_count = catalog.get("supplemental_count", 0)
+    fund_details = catalog.get("supplemental_date") or "거래일 미제공"
+    funds = (f" 별도 ETF 시세 {fund_count:,}개 ({catalog.get('supplemental_source')}, {fund_details})는 구성종목에서 표시합니다."
+             if fund_count else "")
+    note = (f"{scope} {len(catalog['symbols']):,}개 · 일간 시세 {catalog['quote_count']:,}개 일괄 수집 · {source}."
+            " 시세 확보 종목의 등락률 평균이며 거래대금은 가격×거래량 추정치입니다."
+            " 여러 테마에 속한 종목은 테마별로 집계합니다." + funds)
+    report["theme_board"] = {"themes": themes, "news": [item for item in news if item.get("market") == report["market"]],
+                             "benchmark": (report.get("benchmark") or {}).get("name"), "note": note,
+                             "observed_at": catalog["observed_at"] if has_bulk_quotes else None}
 
 
 def parse_theme_news(text: str, sector_id: str, label: str, now: datetime, market: str = "") -> list[dict]:

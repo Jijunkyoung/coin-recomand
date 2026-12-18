@@ -1,4 +1,4 @@
-main { max-width:1400px; margin:auto; padding:28px 24px; }
+main { margin:28px auto; }
 h1 { font-size:clamp(1.65rem,3vw,2.5rem); }
 .panel { margin:20px 0; border:1px solid var(--line); border-radius:14px; background:var(--surface); }
 .panel h2 { margin-bottom:16px; }
@@ -40,6 +40,6 @@ select { background:var(--surface-2); color:var(--text); padding:8px; border:1px
 .tracking-table { min-width:1080px; }
 .tracking-table th:last-child,.tracking-table td:last-child { text-align:left; min-width:240px; }
 .tracking-panel #trackingCauseNote { font-size:.82rem; }
-@media(max-width:600px) { main { padding:20px 12px; } .panel { padding:16px; } }
+@media(max-width:600px) { main { margin-top:20px; } .panel { padding:16px; } }
 @media(max-width:760px) { .surge-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } .surge-heading { align-items:center; } }
 @media(max-width:900px) { .final-surge-cards { grid-template-columns:1fr; } }

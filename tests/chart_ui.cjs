@@ -13,6 +13,11 @@ const tick=()=>new Promise(resolve=>setTimeout(resolve,15));
   const makeRows=interval=>Array.from({length:200},(_,i)=>{const timestamp=Date.parse('2026-01-01T00:00:00Z')+i*(interval.endsWith('h')?3600000:86400000),session=new Date(timestamp).toISOString().slice(0,10),price=100+Math.sin(i/5)*10;return {timestamp,session,date:session,open:price-1,high:price+2,low:price-2,price,volume:1000+i}});
   let refreshes=0,checks=0;
   window.CoinAuth={user:{id:'owner'},stockChart:async body=>({rows:makeRows(body.interval),source:'fixture'}),coinChart:async body=>({rows:makeRows(body.interval),source:'fixture'}),syncBrokerageHoldings:async()=>{refreshes++;return{}},tossSyncStatus:async()=>{checks++;return{synced_at:'2026-10-06T00:00:05Z'}}};
+  const holdingSymbol=market==='kr'?'005930':'AAPL';
+  window.StockThemeCatalog={
+   symbolKey:symbol=>symbol,
+   load:async()=>({bySymbol:new Map([[holdingSymbol,{themes:['test']}]]),labels:{test:'테스트 테마'}}),
+  };
   const context=vm.createContext({window,document,CustomEvent:window.CustomEvent,Date,Intl,Map,console,devicePixelRatio:1,requestAnimationFrame:fn=>setTimeout(fn,0),setTimeout:(fn,ms)=>setTimeout(fn,Math.min(ms,20)),clearTimeout,setInterval:()=>0,fetch:()=>new Promise(()=>{}),URLSearchParams,localStorage:{getItem:()=>JSON.stringify({overview:market}),setItem:()=>{}},location:window.location});
   vm.runInContext(fs.readFileSync('docs/chart-data.js','utf8'),context);vm.runInContext(fs.readFileSync('docs/'+(name==='index.html'?'app.js':'stock.js'),'utf8'),context);
   if(name!=='index.html'){
@@ -47,6 +52,13 @@ const tick=()=>new Promise(resolve=>setTimeout(resolve,15));
    assert.equal(find('#accountPortfolio').closest('main').id, 'investments');
    window.CoinAuth.portfolio = context.sample;
    window.dispatchEvent(new window.CustomEvent('kis-portfolio-sync', { detail:context.sample }));
+   assert.match(find('#accountPortfolio').textContent, /테스트종목/);
+   await tick();
+   assert.match(find('#stockHoldingsTheme').textContent, /테스트 테마 \(1\)/);
+   assert.match(find('#accountPortfolio .stock-holding-theme-tag').textContent, /테스트 테마/);
+   const selector = find('#stockHoldingsTheme');
+   Object.defineProperty(selector,'value',{configurable:true,value:'test'});
+   selector.dispatchEvent(new window.Event('change'));
    assert.match(find('#accountPortfolio').textContent, /테스트종목/);
    const otherMarket = market === 'kr' ? 'us' : 'kr';
    find(`[data-holdings-market="${otherMarket}"]`).click();

@@ -424,9 +424,11 @@ def generate_stock_reports(settings_path: str | Path = "config/stocks.json", out
     from .stock_sentiment import add_market_context
     add_market_context(reports)
     from .stock_workbench import attach_themes, collect_theme_news
+    from .stock_theme_catalog import write_catalogs
+    catalogs = write_catalogs(output, settings)
     public_news, public_news_warnings = collect_theme_news(settings)
     for report in reports.values():
-        attach_themes(report, settings, public_news)
+        attach_themes(report, settings, public_news, catalog=catalogs[report["market"]])
         prefix = "미국" if report["market"] == "us" else "국내"
         report["theme_news_warnings"] = [warning for warning in public_news_warnings if warning.startswith(prefix)]
     from .stock_public_research import collect_public_research, load_public_cache

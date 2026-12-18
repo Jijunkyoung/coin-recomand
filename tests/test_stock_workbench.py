@@ -4,6 +4,7 @@ from email.utils import format_datetime
 from unittest.mock import patch
 
 from src.stock_analysis import KisDataClient
+from src.stock_theme_catalog import add_fund_quotes, build_catalog
 from src.stock_workbench import attach_themes, parse_theme_news, screening_metrics
 
 NOW = datetime(2026, 11, 25, 2, tzinfo=timezone.utc)
@@ -46,6 +47,31 @@ class StockWorkbenchTests(unittest.TestCase):
         self.assertEqual(theme["breadth"], 50)
         self.assertEqual([x["symbol"] for x in theme["leaders"]], ["A", "B"])
         self.assertEqual(report["rankings"][0]["score"], 60)
+
+    def test_catalog_themes_include_unranked_listings_and_keep_missing_quotes_out_of_average(self):
+        settings = {"sectors": {}}
+        listed = [{"symbol": symbol, "name": symbol, "exchange": "KOSDAQ"} for symbol in ("A", "B", "C", "D")]
+        listed[2]["kind"] = "ETF"
+        source = {"A": {"industry": "반도체 제조업", "price": 20, "return_1d": 2, "turnover": 100},
+                  "B": {"products": "반도체 설계", "price": 30, "return_1d": 4, "turnover": 300},
+                  "C": {"industry": "반도체 장비"}, "D": {"price": 15, "return_1d": 0}}
+        day = "2026-11-24"
+        catalog = build_catalog("kr", listed, settings, source, day, NOW)
+        catalog.update(master_count=4, quote_count=3)
+        add_fund_quotes(catalog, "ETF test", None, {"C": (50, 99)})
+        self.assertEqual(catalog["supplemental_count"], 1)
+        report = {"market": "kr", "benchmark": {"name": "ETF", "history": [{"date": day}], "return_1d": 1},
+                  "rankings": []}
+        attach_themes(report, settings, [], NOW, catalog)
+        by_id = {row["id"]: row for row in report["theme_board"]["themes"]}
+        theme = by_id["semiconductor"]
+        self.assertEqual((theme["count"], theme["expected_count"]), (2, 3))
+        self.assertEqual((theme["return_1d"], theme["relative"]), (3, 2))
+        self.assertEqual([row["symbol"] for row in theme["leaders"]], ["B", "A"])
+        self.assertEqual(by_id["unclassified"]["leaders"][0]["symbol"], "D")
+        catalog["session"] = None
+        attach_themes(report, settings, [], NOW, catalog)
+        self.assertIsNone(report["theme_board"]["themes"][0]["relative"])
 
     def test_public_news_has_strict_24h_window_and_requires_publication_time(self):
         valid = format_datetime(NOW-timedelta(hours=23))
