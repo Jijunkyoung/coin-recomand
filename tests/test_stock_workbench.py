@@ -1,10 +1,12 @@
+import hashlib
+import hmac
 import unittest
 from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime
 from unittest.mock import patch
 
 from src.stock_analysis import KisDataClient
-from src.stock_theme_catalog import add_fund_quotes, build_catalog, restore_catalog_data
+from src.stock_theme_catalog import add_fund_quotes, build_catalog, collect_us, restore_catalog_data
 from src.stock_workbench import attach_themes, parse_theme_news, screening_metrics
 
 NOW = datetime(2026, 11, 25, 2, tzinfo=timezone.utc)
@@ -90,6 +92,27 @@ class StockWorkbenchTests(unittest.TestCase):
         self.assertEqual(new["symbols"][0]["themes"], ["energy"])
         self.assertEqual(new["quote_count"], 0)
         self.assertIsNone(new["symbols"][0]["price"])
+
+    @patch("src.stock_theme_catalog.time.time", return_value=1797600000)
+    @patch("src.stock_theme_catalog.requests.get")
+    @patch.dict("os.environ", {"SUPABASE_URL": "https://exampleproj.supabase.co", "KIS_SCHEDULER_KEY": "fixture"})
+    def test_nasdaq_route_signs_the_request_and_falls_back_to_direct(self, fetch, clock):
+        upstream = {"data": {"rows": [{"symbol": "A", "lastsale": "$20", "pctchange": "2%", "volume": "100"}]}}
+        fetch.return_value.status_code = 200
+        fetch.return_value.json.return_value = upstream
+        self.assertEqual(collect_us()[1]["A"]["return_1d"], 2)
+        self.assertEqual(fetch.call_count, 1)
+        request = fetch.call_args
+        headers = request.kwargs["headers"]
+        expected = hmac.new(b"fixture", b"public-market-feed:stocks:1797600000", hashlib.sha256).hexdigest()
+        self.assertEqual(headers["x-market-feed-signature"], expected)
+        self.assertFalse(request.kwargs["allow_redirects"])
+        fetch.reset_mock()
+        fetch.return_value.status_code = 504
+        fetch.return_value.json.side_effect = [{"reason": "Nasdaq timeout"}, upstream]
+        self.assertEqual(collect_us()[1]["A"]["turnover"], 2000)
+        self.assertEqual(fetch.call_count, 2)
+        self.assertEqual(fetch.call_args.args[0], "https://api.nasdaq.com/api/screener/stocks")
 
     def test_public_news_has_strict_24h_window_and_requires_publication_time(self):
         valid = format_datetime(NOW-timedelta(hours=23))

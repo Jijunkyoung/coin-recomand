@@ -8,3 +8,6 @@ verify_jwt = false
 
 [functions.upbit-portfolio]
 verify_jwt = false
+
+[functions.public-market-feed]
+verify_jwt = false
