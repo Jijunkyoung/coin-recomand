@@ -99,3 +99,26 @@
 .stock-reference { margin: 14px 0; padding: 14px 18px; }
 .stock-reference > summary { cursor: pointer; font-weight: 700; }
 .stock-reference > .stock-lower { margin-top: 12px; }
+
+.stock-holdings-themes { margin-bottom: 12px; }
+.stock-holdings-theme-controls, .wb-theme-pages { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.stock-holdings-theme-controls label, .wb-theme-search { color: var(--muted); font-size: .82rem; }
+.stock-holdings-theme-controls small { color: var(--muted); }
+.stock-holdings-theme-controls select, .wb-theme-search input {
+  min-height: 36px;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  padding: 6px 10px;
+  color: var(--text);
+  font: inherit;
+}
+.stock-holding-theme-tag { color: var(--cyan) !important; margin-top: 3px; }
+.wb-theme-search { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.wb-theme-members { margin-top: 12px; }
+.wb-theme-members summary { cursor: pointer; }
+.wb-theme-member-rows { max-height: 360px; overflow: auto; }
+.wb-theme-pages { margin-top: 8px; }
+
+.wb-fund-date { display: block; color: var(--muted); font-size: .75rem; }
