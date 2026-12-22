@@ -120,7 +120,8 @@ class MemberAuthTests(unittest.TestCase):
     def test_asset_rows_are_sorted_by_current_value(self):
         stock = (ROOT / "docs/stock.js").read_text(encoding="utf-8")
         coin = (ROOT / "docs/app.js").read_text(encoding="utf-8")
-        self.assertIn("right.evaluation_amount", stock)
+        self.assertIn('let portfolioSortKey = "evaluation_amount";', stock)
+        self.assertIn("let portfolioSortDirection = -1;", stock)
         self.assertIn("right.evaluation_amount", coin)
 
     def test_major_events_are_before_methodology(self):

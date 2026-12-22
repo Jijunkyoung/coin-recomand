@@ -58,13 +58,14 @@ const tick=()=>new Promise(resolve=>setTimeout(resolve,15));
    assert.match(find('#accountPortfolio .portfolio-theme-cell').textContent, /테스트 테마/);
    const holding = context.sample.positions[0];
    context.sample.positions = [
-    { ...holding, name:'가종목', current_price:9, daily_change_rate:0 },
-    { ...holding, name:'나종목', current_price:'51', daily_change_rate:-2 },
-    { ...holding, name:'다종목', current_price:null, daily_change_rate:null },
+    { ...holding, name:'가종목', current_price:9, daily_change_rate:0, evaluation_amount:100 },
+    { ...holding, name:'나종목', current_price:'51', daily_change_rate:-2, evaluation_amount:300 },
+    { ...holding, name:'다종목', current_price:null, daily_change_rate:null, evaluation_amount:200 },
    ];
    window.dispatchEvent(new window.CustomEvent('kis-portfolio-sync', { detail:context.sample }));
    const priceHeader = find('[data-portfolio-sort="current_price"]');
    const order = () => [...document.querySelectorAll('.portfolio-stock-name')].map(button => button.textContent);
+   assert.deepEqual(order(), ['나종목','다종목','가종목'], 'holdings default to highest portfolio value');
    priceHeader.click();
    assert.deepEqual(order(), ['나종목','가종목','다종목'], 'prices sort numerically with missing prices last');
    assert.equal(priceHeader.parentElement.getAttribute('aria-sort'),'descending');
