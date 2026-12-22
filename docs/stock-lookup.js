@@ -164,5 +164,5 @@ window.StockLookup = { create: function (root, market, openLookup) {
   drawWatch();
   return {bind(options){getReport=options.getReport;openChart=options.openChart;loadDirectory().then(()=>refreshWatch()).catch(()=>{});},
     search(query){openLookup();input.value=query;form.scrollIntoView?.({behavior:'smooth',block:'center'});input.focus();return search(query);},
-    recent:()=>[...recent.values()],analyze,refreshWatch};
+    recent:()=>[...recent.values()],loadDirectory,analyze,refreshWatch};
 }};
