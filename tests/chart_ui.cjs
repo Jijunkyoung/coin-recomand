@@ -103,7 +103,21 @@ const tick=()=>new Promise(resolve=>setTimeout(resolve,15));
    assert.match(document.querySelector('#portfolioExportStatus').textContent,/2일 · 3개/);
    find('.portfolio-stock-name').click();
   }
+  if (name === 'stocks.html') {
+   const change=(index,interval)=>vm.runInContext(`chartPeriodChange([{price:100,session:"2026-01-01"},{price:110,session:"2026-01-02"},{price:120,session:"2026-01-02"}],${index},"${interval}")`,context);
+   assert.equal(change(0,'1d'),null,'no prior close');
+   assert.ok(Math.abs(change(1,'1d')-10)<1e-8);
+   assert.ok(Math.abs(change(1,'1w')-10)<1e-8);
+   assert.ok(Math.abs(change(2,'1h')-20)<1e-8,'intraday bars use the previous trading day close');
+   assert.ok(Math.abs(change(2,'4h')-20)<1e-8);
+  }
   await tick();assert.equal(document.querySelector('#detailChart').hidden,false);assert.equal(document.querySelector('#'+(name==='index.html'?'chartDialog':'stockChartDialog')).open,true);
+  if (name === 'stocks.html') {
+   const hover = new window.Event('pointermove');
+   Object.assign(hover,{clientX:450});
+   document.querySelector('#detailChart').dispatchEvent(hover);
+   assert.match(document.querySelector('#chartTooltip').textContent,/전 거래일 종가 대비 [+-]?[0-9.]+%/);
+  }
   for(const interval of ['1h','4h','1w','1d']){
    document.querySelector(`[data-interval="${interval}"]`).click();await tick();assert.match(document.querySelector('#chartDataStatus').textContent,name==='index.html'?/업비트/:/fixture/);assert.match(document.querySelector('#detailStats').textContent,/MACD/);
   }

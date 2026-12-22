@@ -30,16 +30,69 @@ window.StockWorkbench = { create: function (root, market, lookup, researchRoot) 
   try { const saved = JSON.parse(localStorage.getItem(favoriteKey) || '[]'); if (Array.isArray(saved)) favorites = new Set(saved.filter(x => typeof x === 'string')); } catch (_) {}
   window.addEventListener('stock-lookup-update',()=>{
     try{favorites=new Set(JSON.parse(localStorage.getItem(favoriteKey)||'[]'));}catch{}
+    screenerStocks = undefined;
     if(active==='screener')drawResults();
   });
   const filters = {query:'',sector:'',returnPeriod:'1d',returnMin:'',returnMax:'',rsiMin:'',rsiMax:'',volumeMin:'',average:'',favorites:false,preset:'',sort:'score',direction:'desc'};
   const stocks = () => [...new Map([...(lookup?.recent() || []),...(data?.rankings || [])].map(row=>[row.symbol,row])).values()];
+  const keyOf = symbol => window.StockThemeCatalog?.symbolKey(symbol) ?? String(symbol).toUpperCase();
+  let directory, directoryRequest, screenerCatalog, screenerCatalogRequest, screenerPage = 0;
+  let directoryError = false, screenerCatalogError = false;
+  const screenerPageSize = 50;
+  let screenerStocks;
+  function buildScreenerStocks() {
+    const rows = new Map();
+    const marketRows = new Map((screenerCatalog?.symbols || []).map(stock => [keyOf(stock.symbol), stock]));
+    const remember = (stock, ranked = false) => {
+      const key = keyOf(stock.symbol), existing = rows.get(key), snapshot = marketRows.get(key);
+      const sectorIds = new Set([...(snapshot?.themes || []), ...(existing?.sector_ids || []), ...(stock.sector_ids || [])]);
+      if (snapshot && !sectorIds.size) sectorIds.add("unclassified");
+      const basic = { ...existing, ...stock, symbol: existing?.symbol || stock.symbol, sector_ids: [...sectorIds] };
+      if (snapshot && !existing) {
+        basic.price = snapshot.price;
+        basic.return_1d = snapshot.return_1d;
+        basic.screening = { date: snapshot.quote_date || screenerCatalog.session, estimated_turnover: snapshot.turnover };
+        basic.quoteObservedAt = snapshot.quote_source ? screenerCatalog.supplemental_observed_at || screenerCatalog.observed_at
+          : screenerCatalog.quote_observed_at || screenerCatalog.observed_at;
+      }
+      if (stock.screening || ranked) {
+        basic.price = stock.price;
+        basic.return_1d = stock.return_1d;
+        basic.screening = stock.screening;
+        basic.quoteObservedAt = undefined;
+      }
+      rows.set(key, basic);
+    };
+    for (const stock of directory?.symbols || screenerCatalog?.symbols || []) remember(stock);
+    for (const stock of data?.rankings || []) remember(stock, true);
+    // Latest individual analyses supply additional history-based metrics.
+    for (const stock of lookup?.recent() || []) {
+      const ranked = rows.get(keyOf(stock.symbol));
+      if (ranked?.score != null) remember({ ...stock, score: ranked.score });
+      else remember(stock);
+    }
+    return rows;
+  }
+  function loadScreenerSources() {
+    const refresh = () => { screenerStocks = undefined; if (active === "screener") drawResults(); };
+    if (!directory && !directoryRequest && lookup?.loadDirectory) {
+      directoryError = false;
+      directoryRequest = lookup.loadDirectory().then(result => { directory = result; }).catch(() => { directoryError = true; })
+        .finally(() => { directoryRequest = undefined; refresh(); });
+    }
+    if (!screenerCatalog && !screenerCatalogRequest && window.StockThemeCatalog?.load) {
+      screenerCatalogError = false;
+      screenerCatalogRequest = window.StockThemeCatalog.load(market).then(result => { screenerCatalog = result; })
+        .catch(() => { screenerCatalogError = true; })
+        .finally(() => { screenerCatalogRequest = undefined; refresh(); });
+    }
+  }
   const themes = () => data?.theme_board?.themes || [];
   const favorite = stock => `<button type="button" class="wb-star" data-favorite="${esc(stock.symbol)}" aria-label="${esc(stock.name)} 즐겨찾기" aria-pressed="${favorites.has(stock.symbol)}">${favorites.has(stock.symbol) ? '★' : '☆'}</button>`;
   const stockButton = stock => `<button type="button" class="wb-stock-link" data-stock="${esc(stock.symbol)}"><strong>${esc(stock.name || stock.symbol)}</strong><small>${esc(stock.symbol)}</small></button>`;
   const empty = text => `<p class="wb-empty">${esc(text)}</p>`;
   function render(report, onStock) {
-    data = report; openStock = onStock;
+    data = report; openStock = onStock; screenerStocks = undefined;
     // Preserve the original form node, its listeners, query and asynchronous
     // results when the report or a research tab is rendered again.
     lookupPanel?.remove();
@@ -64,7 +117,7 @@ window.StockWorkbench = { create: function (root, market, lookup, researchRoot) 
     if(lookupPanel)lookupPanel.hidden=active!=='lookup';
     if(active==='lookup')return;
     if (active === 'themes') drawThemes(pane);
-    if (active === 'screener') drawScreener(pane);
+    if (active === 'screener') { loadScreenerSources(); drawScreener(pane); }
   }
   function drawThemes(pane) {
     const rows = themes();
@@ -123,9 +176,9 @@ window.StockWorkbench = { create: function (root, market, lookup, researchRoot) 
   }
   function filteredStocks() {
     const query = filters.query.trim().toLowerCase().replace(/\s/g,'');
-    const rows = stocks().filter(row => {
+    const rows = [...(screenerStocks ??= buildScreenerStocks()).values()].filter(row => {
       const s = row.screening || {}, price = num(row.price), rsi = num(row.rsi), vol = num(row.volume_ratio);
-      if (query && !`${row.symbol}${row.name}`.toLowerCase().replace(/\s/g,'').includes(query)) return false;
+      if (query && !`${row.symbol}${row.name}${row.english_name || ""}`.toLowerCase().replace(/\s/g,'').includes(query)) return false;
       if (filters.sector && !(row.sector_ids || []).includes(filters.sector)) return false;
       if (filters.favorites && !favorites.has(row.symbol)) return false;
       const selectedReturn = filters.returnPeriod==='1d' ? num(row.return_1d) : num(s[`return_${filters.returnPeriod}`]);
@@ -144,18 +197,25 @@ window.StockWorkbench = { create: function (root, market, lookup, researchRoot) 
     return rows.sort((a,b) => { const x=value(a),y=value(b); if(x===null||y===null)return x===y?String(a.symbol).localeCompare(b.symbol):x===null?1:-1;return (filters.direction==='asc'?x-y:y-x)||String(a.symbol).localeCompare(b.symbol); });
   }
   function drawScreener(pane) {
-    pane.innerHTML = `<p class="wb-note">전체 상장종목은 종목 검색에서 찾은 뒤 선택해 분석할 수 있습니다. 아래 조건검색은 정기 분석 및 이 브라우저에서 조회한 종목에 적용합니다.</p><button type="button" data-full-lookup>전체 상장종목에서 찾기</button><div class="wb-presets" aria-label="빠른 조건"><button type="button" data-preset="all">조회된 종목 전체</button><button type="button" data-preset="trend">50일선 위</button><button type="button" data-preset="oversold">RSI 30 이하</button><button type="button" data-preset="high">52주 고점 5% 이내</button><button type="button" data-preset="low">52주 저점 5% 이내</button></div>
+    pane.innerHTML = `<p class="wb-note">전체 상장종목에 조건을 적용합니다. 가격·일간 등락률·테마는 수집된 데이터를 사용하고, RSI·이동평균·기간 수익률은 일봉 이력이 확보된 종목에 적용합니다.</p><button type="button" data-full-lookup>개별검색으로 이동</button><div class="wb-presets" aria-label="빠른 조건"><button type="button" data-preset="all">전체 상장종목</button><button type="button" data-preset="trend">50일선 위</button><button type="button" data-preset="oversold">RSI 30 이하</button><button type="button" data-preset="high">52주 고점 5% 이내</button><button type="button" data-preset="low">52주 저점 5% 이내</button></div>
       <form id="wbFilterForm" class="wb-filters"><label>종목 검색<input name="query" type="search" value="${esc(filters.query)}" placeholder="종목명 또는 코드"></label><label>테마<select name="sector"><option value="">전체 테마</option>${themes().map(row => `<option value="${esc(row.id)}" ${filters.sector===row.id?'selected':''}>${esc(row.label)}</option>`).join('')}</select></label>
       <label>수익률 기간<select name="returnPeriod">${[['1d','일간'],['5','1주 · 5거래일'],['21','1개월 · 21거래일'],['63','3개월 · 63거래일'],['126','6개월 · 126거래일'],['252','1년 · 252거래일']].map(([v,t])=>`<option value="${v}" ${filters.returnPeriod===v?'selected':''}>${t}</option>`).join('')}</select></label><label>선택기간 수익률 최소 %<input name="returnMin" type="number" step="0.1" value="${esc(filters.returnMin)}"></label><label>선택기간 수익률 최대 %<input name="returnMax" type="number" step="0.1" value="${esc(filters.returnMax)}"></label><label>RSI 최소<input name="rsiMin" type="number" min="0" max="100" step="0.1" value="${esc(filters.rsiMin)}"></label><label>RSI 최대<input name="rsiMax" type="number" min="0" max="100" step="0.1" value="${esc(filters.rsiMax)}"></label><label>거래량 배수 최소<input name="volumeMin" type="number" min="0" step="0.1" value="${esc(filters.volumeMin)}"></label>
       <label>이동평균<select name="average">${[['','제한 없음'],['50:above','50일선 위'],['50:below','50일선 아래'],['200:above','200일선 위'],['200:below','200일선 아래']].map(([v,t])=>`<option value="${v}" ${filters.average===v?'selected':''}>${t}</option>`).join('')}</select></label>
       <label>정렬<select name="sort">${[['score','기술점수'],['return_1d','일간 등락률'],['return_21','21거래일 수익률'],['rsi','RSI'],['turnover','추정 거래대금']].map(([v,t])=>`<option value="${v}" ${filters.sort===v?'selected':''}>${t}</option>`).join('')}</select></label><label>순서<select name="direction"><option value="desc" ${filters.direction==='desc'?'selected':''}>높은 순</option><option value="asc" ${filters.direction==='asc'?'selected':''}>낮은 순</option></select></label><label class="wb-check"><input name="favorites" type="checkbox" ${filters.favorites?'checked':''}>즐겨찾기만</label><button type="submit">조건 적용</button><button type="button" data-export="stocks">검색결과 CSV</button></form>
-      <p class="wb-note">현재 조회된 ${stocks().length}종목에 조건을 적용합니다. 즐겨찾기는 이 브라우저에 저장합니다. 52주=최근 252개 일봉 · 1개월=21거래일 · 이력이 부족한 지표는 —로 표시하고 해당 조건에서 제외합니다. 개별 조회 종목의 기술점수는 —이며 자동 추천에 추가하지 않습니다.</p><div id="wbSearchResults" aria-live="polite"></div>`;
+      <p class="wb-note">즐겨찾기는 이 브라우저에 저장합니다. 52주=최근 252개 일봉 · 1개월=21거래일 · 이력이 부족한 지표는 —로 표시하고 해당 조건에서 제외합니다. 개별 조회 종목의 기술점수는 —이며 자동 추천에 추가하지 않습니다.</p><div id="wbSearchResults" aria-live="polite"></div>`;
     drawResults();
   }
   function drawResults() {
     const target = root.querySelector('#wbSearchResults'); if (!target) return;
     const rows = filteredStocks();
-    target.innerHTML = `<p class="wb-result-count">조건에 맞는 종목 ${rows.length}개${filters.preset==='high'?' · 52주 고점 5% 이내':filters.preset==='low'?' · 52주 저점 5% 이내':''}</p>${rows.length ? `<div class="wb-scroll"><table class="wb-table"><thead><tr><th>관심</th><th>종목</th><th>관측일 / 가격</th><th>일간</th><th>21거래일</th><th>RSI</th><th>거래량</th><th>50일선 대비</th><th>52주 고점 대비</th><th>점수</th></tr></thead><tbody>${rows.map(row => `<tr><td>${favorite(row)}</td><td>${stockButton(row)}</td><td>${money(row.price)}<small>${esc(row.screening?.date || row.history?.at(-1)?.date || '미수집')}</small></td><td class="${tone(row.return_1d)}">${pct(row.return_1d)}</td><td class="${tone(row.screening?.return_21)}">${pct(row.screening?.return_21)}</td><td>${fmt(row.rsi)}</td><td>${fmt(row.volume_ratio,2)}×</td><td>${num(row.screening?.sma50) > 0 ? pct((row.price/row.screening.sma50-1)*100) : '—'}</td><td>${pct(row.screening?.drawdown_52w)}</td><td>${fmt(row.score,0)}</td></tr>`).join('')}</tbody></table></div>` : empty('조건에 맞는 수집 종목이 없습니다.')}`;
+    screenerPage = Math.min(screenerPage, Math.max(0, Math.ceil(rows.length / screenerPageSize) - 1));
+    const start = screenerPage * screenerPageSize;
+    const visible = rows.slice(start, start + screenerPageSize);
+    const status = directoryRequest || screenerCatalogRequest ? "전체 종목 목록·시세 불러오는 중"
+      : directoryError ? "상장 목록 조회 실패 · 확보된 종목 표시"
+      : screenerCatalogError ? "전체 시세 조회 실패 · 확보된 지표만 표시" : "";
+    const total = screenerStocks.size;
+    target.innerHTML = `<p class="wb-result-count">${fmt(total, 0)}개 검색 대상 중 ${fmt(rows.length, 0)}개 일치${status ? ` · ${status}` : ""}${filters.preset==='high'?' · 52주 고점 5% 이내':filters.preset==='low'?' · 52주 저점 5% 이내':''}</p>${rows.length ? `<div class="wb-scroll"><table class="wb-table"><thead><tr><th>관심</th><th>종목</th><th>관측일 / 가격</th><th>일간</th><th>21거래일</th><th>RSI</th><th>거래량</th><th>50일선 대비</th><th>52주 고점 대비</th><th>점수</th></tr></thead><tbody>${visible.map(row => `<tr><td>${favorite(row)}</td><td>${stockButton(row)}</td><td>${money(row.price)}<small>${esc(row.screening?.date || row.history?.at(-1)?.date || (row.price != null && row.quoteObservedAt ? dateTime(row.quoteObservedAt) + ' KST 조회' : '미수집'))}</small></td><td class="${tone(row.return_1d)}">${pct(row.return_1d)}</td><td class="${tone(row.screening?.return_21)}">${pct(row.screening?.return_21)}</td><td>${fmt(row.rsi)}</td><td>${fmt(row.volume_ratio,2)}×</td><td>${num(row.screening?.sma50) > 0 ? pct((row.price/row.screening.sma50-1)*100) : '—'}</td><td>${pct(row.screening?.drawdown_52w)}</td><td>${fmt(row.score,0)}</td></tr>`).join('')}</tbody></table></div>${rows.length > screenerPageSize ? `<div class="wb-theme-pages"><button type="button" class="secondary-button" data-screener-page="-1" ${start ? '' : 'disabled'}>이전</button><span>${start + 1}–${start + visible.length} / ${rows.length}</span><button type="button" class="secondary-button" data-screener-page="1" ${start + visible.length < rows.length ? '' : 'disabled'}>다음</button></div>` : ''}` : empty('조건에 맞는 종목이 없습니다.')}`;
   }
   function loading(pane) { if (!external) { pane.innerHTML=empty(externalError || '공개 일정 자료를 불러오는 중…'); return true; } return false; }
   function healthHTML(keys) {
@@ -211,13 +271,15 @@ window.StockWorkbench = { create: function (root, market, lookup, researchRoot) 
     if(event.target.closest('[data-full-lookup]')){lookup?.search(filters.query);return;}
     const tab=event.target.closest('[data-wb-tab]');if(tab){active=tab.dataset.wbTab;root.querySelectorAll('[data-wb-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b===tab)));drawPane();return;}
     const star=event.target.closest('[data-favorite]');if(star){const id=star.dataset.favorite;favorites.has(id)?favorites.delete(id):favorites.add(id);try{localStorage.setItem(favoriteKey,JSON.stringify([...favorites]));}catch(_){}drawResults();window.dispatchEvent(new window.CustomEvent('stock-favorites-change'));return;}
-    const stock=event.target.closest('[data-stock]');if(stock){const row=stocks().find(x=>x.symbol===stock.dataset.stock) || (active === 'themes' && themes().find(x=>x.id===selectedTheme)?.leaders.find(x=>x.symbol===stock.dataset.stock) || catalog?.bySymbol.get(window.StockThemeCatalog.symbolKey(stock.dataset.stock)));if(row)openStock?.(row);return;}
+    const stock=event.target.closest('[data-stock]');if(stock){const row=(active === "screener" ? screenerStocks?.get(keyOf(stock.dataset.stock)) : stocks().find(x=>x.symbol===stock.dataset.stock)) || (active === 'themes' && themes().find(x=>x.id===selectedTheme)?.leaders.find(x=>x.symbol===stock.dataset.stock) || catalog?.bySymbol.get(window.StockThemeCatalog.symbolKey(stock.dataset.stock)));if(row)openStock?.(row);return;}
     const theme=event.target.closest('[data-theme]');if(theme){selectedTheme=theme.dataset.theme;memberQuery='';memberPage=0;drawPane();return;}
-    const preset=event.target.closest('[data-preset]');if(preset){Object.assign(filters,{query:'',sector:'',returnPeriod:'1d',returnMin:'',returnMax:'',rsiMin:'',rsiMax:'',volumeMin:'',average:'',favorites:false,preset:''});if(preset.dataset.preset==='trend')filters.average='50:above';if(preset.dataset.preset==='oversold')filters.rsiMax='30';if(['high','low'].includes(preset.dataset.preset))filters.preset=preset.dataset.preset;drawPane();return;}
+    const preset=event.target.closest('[data-preset]');if(preset){screenerPage=0;Object.assign(filters,{query:'',sector:'',returnPeriod:'1d',returnMin:'',returnMax:'',rsiMin:'',rsiMax:'',volumeMin:'',average:'',favorites:false,preset:''});if(preset.dataset.preset==='trend')filters.average='50:above';if(preset.dataset.preset==='oversold')filters.rsiMax='30';if(['high','low'].includes(preset.dataset.preset))filters.preset=preset.dataset.preset;drawPane();return;}
+    const screenerPager = event.target.closest('[data-screener-page]');
+    if (screenerPager) { screenerPage += Number(screenerPager.dataset.screenerPage); drawResults(); return; }
     const pager=event.target.closest('[data-member-page]');if(pager){memberPage+=Number(pager.dataset.memberPage);drawThemeMembers();return;}
     if(event.target.closest('[data-export]'))exportCSV();
   });
-  function readFilters(form) { for(const control of form.querySelectorAll('input,select')) {if(control.name in filters)filters[control.name]=control.type==='checkbox'?control.checked:control.value;}drawResults(); }
+  function readFilters(form) { screenerPage = 0; for(const control of form.querySelectorAll('input,select')) {if(control.name in filters)filters[control.name]=control.type==='checkbox'?control.checked:control.value;}drawResults(); }
   root.addEventListener('submit',event=>{if(event.target.id==='wbFilterForm'){event.preventDefault();readFilters(event.target);}});
   root.addEventListener('change',event=>{const form=event.target.closest('#wbFilterForm');if(form)readFilters(form);});
   root.addEventListener('input', event => {

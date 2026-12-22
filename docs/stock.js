@@ -443,6 +443,20 @@ async function selectStockInterval(interval) {
   }
 }
 $("#candleTabs").addEventListener("click",event=>{const button=event.target.closest("button");if(button)selectStockInterval(button.dataset.interval)});
+function chartPeriodChange(rows, index, interval) {
+  const row = rows[index];
+  if (!row) return null;
+  let previous = index - 1;
+  if (interval === "1h" || interval === "4h") {
+    const sessionOf = item => item.session || String(item.date).slice(0, 10);
+    const currentSession = sessionOf(row);
+    while (previous >= 0 && sessionOf(rows[previous]) === currentSession) previous--;
+  }
+  const base = Number(rows[previous]?.price), close = Number(row.price);
+  return Number.isFinite(base) && base > 0 && Number.isFinite(close) && close > 0
+    ? (close / base - 1) * 100 : null;
+}
+
 function scheduleChart(hover=null){detailHoverIndex=hover;if(detailFrame!=null)return;detailFrame=requestAnimationFrame(()=>{detailFrame=null;drawChart(detailHoverIndex)})}
 function drawChart(hover=null){
   if(!detailHistory.length)return;
@@ -458,7 +472,7 @@ function drawChart(hover=null){
   const yr=v=>rsiTop+(100-v)/100*(rsiBottom-rsiTop);[0,30,50,70,100].forEach(v=>{ctx.beginPath();ctx.moveTo(pad.left,yr(v));ctx.lineTo(width-pad.right,yr(v));ctx.strokeStyle="rgba(143,162,189,.15)";ctx.stroke();ctx.fillStyle="#7f93af";ctx.textAlign="right";ctx.textBaseline="middle";ctx.fillText(String(v),pad.left-7,yr(v))});plot(rs,"#d481ff",yr);
   ctx.textAlign="left";ctx.textBaseline="top";ctx.fillStyle="#a8b8ce";ctx.fillText("MACD(12,26,9)",pad.left+5,macdTop+3);ctx.fillText("RSI(14)",pad.left+5,rsiTop+3);
   [0,Math.floor((rows.length-1)/2),rows.length-1].forEach((index,i)=>{ctx.textAlign=i===0?"left":i===2?"right":"center";ctx.fillText(rows[index].date,x(index),volBottom+5)});
-  detailPlot={rows,pad,width,rsi:rs,macd:ml,signal:ms,hist:mh};$("#detailStats").innerHTML=metric("EMA20",currency(e20.at(-1),detailMarket))+metric("EMA50",currency(e50.at(-1),detailMarket))+metric("RSI",fmt(rs.at(-1),1))+metric("MACD",fmt(ml.at(-1),4))+metric("Signal",fmt(ms.at(-1),4))+metric("Histogram",fmt(mh.at(-1),4));
+  detailPlot={rows,start,pad,width,rsi:rs,macd:ml,signal:ms,hist:mh};$("#detailStats").innerHTML=metric("EMA20",currency(e20.at(-1),detailMarket))+metric("EMA50",currency(e50.at(-1),detailMarket))+metric("RSI",fmt(rs.at(-1),1))+metric("MACD",fmt(ml.at(-1),4))+metric("Signal",fmt(ms.at(-1),4))+metric("Histogram",fmt(mh.at(-1),4));
   if (window.StockInsights) {
     const { atrPct, adx } = window.StockInsights.trendMetrics(all.slice(0, end));
     $("#detailStats").insertAdjacentHTML("beforeend", metric("ATR% (14)", atrPct == null ? "—" : fmt(atrPct, 2) + "%")
@@ -480,7 +494,10 @@ const detailNavigation = window.ChartData.bindChartNavigation($("#detailChart"),
   scheduleChart();
 });
 $("#stockChartDialog").addEventListener("close", detailNavigation.cancelDrag);
-$("#detailChart").addEventListener("pointermove",event=>{if(!detailPlot||detailNavigation.isDragging())return;const rect=event.currentTarget.getBoundingClientRect(),local=event.clientX-rect.left,index=Math.max(0,Math.min(detailPlot.rows.length-1,Math.round((local-detailPlot.pad.left)/(detailPlot.width-detailPlot.pad.left-detailPlot.pad.right)*(detailPlot.rows.length-1)))),row=detailPlot.rows[index],tip=$("#chartTooltip");scheduleChart(index);tip.innerHTML=`<strong>${row.date}</strong><span>시가 ${currency(+row.open,detailMarket)} · 고가 ${currency(+row.high,detailMarket)}</span><span>저가 ${currency(+row.low,detailMarket)} · 종가 ${currency(+row.price,detailMarket)}</span><span>거래량 ${fmt(+row.volume,0)} · RSI ${fmt(detailPlot.rsi[index],1)}</span><span>MACD ${fmt(detailPlot.macd[index],4)} · Signal ${fmt(detailPlot.signal[index],4)}</span>`;tip.hidden=false;tip.style.left=`${Math.max(8,Math.min(rect.width-234,local+13))}px`;tip.style.top="18px"});$("#detailChart").addEventListener("pointerleave",()=>{$("#chartTooltip").hidden=true;scheduleChart()});window.addEventListener("resize",()=>{if($("#stockChartDialog").open)scheduleChart()});
+$("#detailChart").addEventListener("pointermove",event=>{if(!detailPlot||detailNavigation.isDragging())return;const rect=event.currentTarget.getBoundingClientRect(),local=event.clientX-rect.left,index=Math.max(0,Math.min(detailPlot.rows.length-1,Math.round((local-detailPlot.pad.left)/(detailPlot.width-detailPlot.pad.left-detailPlot.pad.right)*(detailPlot.rows.length-1)))),row=detailPlot.rows[index],tip=$("#chartTooltip");const change = chartPeriodChange(detailHistory, detailPlot.start + index, detailInterval);
+const changeLabel = detailInterval === "1w" ? "전주 종가 대비" : "전 거래일 종가 대비";
+const changeClass = change === null ? "" : `price-change ${change >= 0 ? "up" : "down"}`;
+scheduleChart(index);tip.innerHTML=`<strong>${row.date}</strong><span>${changeLabel} <b class="${changeClass}">${pct(change)}</b></span><span>시가 ${currency(+row.open,detailMarket)} · 고가 ${currency(+row.high,detailMarket)}</span><span>저가 ${currency(+row.low,detailMarket)} · 종가 ${currency(+row.price,detailMarket)}</span><span>거래량 ${fmt(+row.volume,0)} · RSI ${fmt(detailPlot.rsi[index],1)}</span><span>MACD ${fmt(detailPlot.macd[index],4)} · Signal ${fmt(detailPlot.signal[index],4)}</span>`;tip.hidden=false;tip.style.left=`${Math.max(8,Math.min(rect.width-234,local+13))}px`;tip.style.top="18px"});$("#detailChart").addEventListener("pointerleave",()=>{$("#chartTooltip").hidden=true;scheduleChart()});window.addEventListener("resize",()=>{if($("#stockChartDialog").open)scheduleChart()});
 
 const settingsDialog=$("#stockSettingsDialog"), sectorsKey="stock-sectors-v1", emailKey="stock-email-recipients-v1";
 function selectedSectorIds(){return [...$("#stockSectorOptions").querySelectorAll("input:checked")].map(input=>input.value)}
