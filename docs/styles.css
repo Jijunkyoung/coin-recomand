@@ -71,13 +71,39 @@ canvas { width: 100%; display: block; }.btc-card canvas { height: 120px; margin:
 .decision-rules .plain-list li + li { margin-top: 0; }
 .methodology-note { margin: 14px 0 0; color: var(--muted); font-size: .77rem; }
 footer { border-top:1px solid var(--line); padding:20px; color:var(--muted); text-align:center; font-size:.78rem; }
-.market-nav { width: calc(100% - 2 * var(--page-gutter)); display:flex; gap:8px; margin:16px auto 0; }
-.market-nav a { min-width:96px; padding:9px 15px; border:1px solid var(--line); border-radius:999px; color:var(--muted); background:rgba(255,255,255,.025); font-size:.82rem; font-weight:800; text-align:center; text-decoration:none; }
-.market-nav a:hover,.market-nav a:focus-visible { border-color:var(--blue); color:var(--text); outline:none; }
-.market-nav a.active { border-color:#518cff; color:white; background:linear-gradient(135deg,#347cff,#235ab4); }
+.market-nav {
+  display: flex;
+  width: calc(100% - 2 * var(--page-gutter));
+  gap: clamp(4px, 1.6vw, 24px);
+  margin: 12px auto 0;
+}
+.market-nav a {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 9px 6px 12px;
+  color: var(--muted);
+  font-size: 1rem;
+  font-weight: 650;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.market-nav a:hover { color: var(--text); }
+.market-nav a:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+.market-nav a[aria-current="page"] { color: var(--text); font-weight: 750; }
+.market-nav a[aria-current="page"]::after {
+  position: absolute;
+  inset: auto 6px 3px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--cyan);
+  content: "";
+}
 @media (max-width:560px) {
-  .market-nav { width:calc(100% - 24px); gap:5px; }
-  .market-nav a { flex:1; min-width:0; padding:9px 4px; font-size:.75rem; }
+  .market-nav { gap: 2px; }
+  .market-nav a { flex: 1 1 auto; padding-inline: 3px; font-size: clamp(.875rem, 3.8vw, 1rem); }
 }
 .error-card { grid-column:1/-1; padding:28px; border:1px solid var(--red); border-radius:14px; color:#ffc2c7; background:rgba(255,107,120,.07); }
 .clickable-card { position: relative; cursor: pointer; transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }

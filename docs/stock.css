@@ -122,3 +122,65 @@
 .wb-theme-pages { margin-top: 8px; }
 
 .wb-fund-date { display: block; color: var(--muted); font-size: .75rem; }
+
+
+/* Give names and balances priority inside the investment holdings panel. */
+#accountPortfolio {
+  container-type: inline-size;
+  padding: clamp(14px, 2vw, 24px);
+}
+#accountPortfolio .portfolio-summary {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+#accountPortfolio .portfolio-summary > div {
+  min-width: 0;
+  padding: clamp(9px, 1.6vw, 16px);
+}
+#accountPortfolio .portfolio-summary > div > span,
+#accountPortfolio .portfolio-row small {
+  font-size: .875rem;
+  line-height: 1.4;
+}
+#accountPortfolio .portfolio-summary strong,
+#accountPortfolio .portfolio-summary strong .price-change {
+  font-size: clamp(1.125rem, 2.8cqi, 1.6rem);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+#accountPortfolio .portfolio-row {
+  grid-template-columns: minmax(0, 1.6fr) repeat(4, minmax(0, 1fr));
+  gap: clamp(9px, 1.4cqi, 22px);
+  padding: clamp(12px, 1.7cqi, 20px);
+}
+#accountPortfolio .portfolio-row > span { min-width: 0; }
+#accountPortfolio .portfolio-row > span:nth-child(2),
+#accountPortfolio .portfolio-row > span:nth-child(3) { display: block; }
+#accountPortfolio .portfolio-row strong {
+  font-size: clamp(.95rem, 1.6cqi, 1.2rem);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+#accountPortfolio .portfolio-row > span:first-child strong {
+  font-size: clamp(1.05rem, 1.9cqi, 1.35rem);
+}
+#accountPortfolio .portfolio-row .broker-badge { font-size: .78rem; }
+#accountPortfolio .portfolio-changes,
+#accountPortfolio .portfolio-connect-note,
+#accountPortfolio .portfolio-warning { font-size: .875rem; }
+@container (max-width: 720px) {
+  #accountPortfolio .portfolio-summary,
+  #accountPortfolio .portfolio-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #accountPortfolio .portfolio-row > span:first-child { grid-column: 1 / -1; }
+}
+#accountPortfolio .portfolio-summary .price-change {
+  margin-left: 0;
+  white-space: normal;
+}
+#accountPortfolio .portfolio-summary .price-change.up { color: var(--red); }
+#accountPortfolio .portfolio-summary .price-change.down { color: #6fa6ff; }
+#accountPortfolio .portfolio-row .price-change {
+  margin-left: 0;
+  white-space: normal;
+}
