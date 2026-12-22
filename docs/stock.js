@@ -70,10 +70,14 @@ function matchesHoldingsTheme(item) {
   return !holdingsTheme || positionThemes(item).includes(holdingsTheme);
 }
 
-function positionThemeTags(item) {
+function positionThemeLabels(item) {
   const catalog = holdingsCatalogs.get(holdingsMarket);
-  return positionThemes(item).map(id =>
-    `<small class="stock-holding-theme-tag">${escapeHTML(catalog.labels[id] || "미분류")}</small>`).join("");
+  return positionThemes(item).map(id => catalog.labels[id] || "미분류");
+}
+
+function positionThemeTags(item) {
+  return positionThemeLabels(item).map(label =>
+    `<small class="stock-holding-theme-tag">${escapeHTML(label)}</small>`).join("");
 }
 
 function renderHoldingsThemeOptions(profile = window.CoinAuth?.profile) {
@@ -120,6 +124,105 @@ function loadHoldingsCatalog() {
   });
 }
 
+const portfolioColumns = [
+  ["name", "종목"],
+  ["current_price", "현재가"],
+  ["daily_change_rate", "일간 등락률"],
+  ["quantity", "보유수"],
+  ["theme", "분류"],
+  ["evaluation_amount", "평가금액"],
+  ["profit_loss", "평가손익"],
+];
+const portfolioCollator = new Intl.Collator("ko-KR", { numeric: true });
+let portfolioSortKey = "evaluation_amount";
+let portfolioSortDirection = -1;
+
+function holdingNumber(value) {
+  if (value == null || (typeof value === "string" && !value.trim())) return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+function portfolioPositionTable(positions) {
+  return `<p class="portfolio-table-hint">좌우로 밀어 전체 항목 보기</p>
+    <div class="portfolio-table-scroll" role="region" aria-label="통합 보유종목 목록" tabindex="0">
+      <table class="portfolio-table">
+        <colgroup><col class="portfolio-col-name"><col class="portfolio-col-price"><col class="portfolio-col-change"><col class="portfolio-col-quantity"><col class="portfolio-col-theme"><col class="portfolio-col-value"><col class="portfolio-col-profit"></colgroup>
+        <thead><tr>${portfolioColumns.map(([key, label]) =>
+          `<th scope="col"><button type="button" data-portfolio-sort="${key}">${label}<span aria-hidden="true"></span></button></th>`).join("")}
+        </tr></thead>
+        <tbody>${positions.map((item, index) => {
+          const amount = key => holdingNumber(item[key]) === null ? "—" : portfolioCurrency(item[key], item.currency);
+          const change = holdingNumber(item.daily_change_rate);
+          const profit = holdingNumber(item.profit_loss);
+          const rate = holdingNumber(item.profit_rate);
+          const quantity = holdingNumber(item.quantity);
+          const name = escapeHTML(item.name || item.symbol);
+          const themes = escapeHTML(positionThemeLabels(item).join(" · "));
+          return `<tr data-position="${index}">
+            <td><div class="portfolio-identity">
+              <button type="button" class="portfolio-stock-name" aria-label="${name} 상세차트 열기" title="${name}">${name}</button>
+              <span class="portfolio-ticker">${escapeHTML(item.symbol)}</span>
+              <small class="broker-badge ${item.broker === "toss" ? "toss" : "kis"}">${brokerLabel(item.broker)}</small>
+            </div></td>
+            <td>${amount("current_price")}</td>
+            <td><span class="${change === null ? "" : "price-change " + (change >= 0 ? "up" : "down")}">${pct(change)}</span></td>
+            <td>${quantity === null ? "—" : fmt(quantity, 4) + "주"}</td>
+            <td><span class="portfolio-theme-cell" title="${themes}">${themes || "—"}</span></td>
+            <td>${amount("evaluation_amount")}</td>
+            <td><span class="${profit === null ? "" : "price-change " + (profit >= 0 ? "up" : "down")}">${amount("profit_loss")}
+              ${rate === null ? "" : `<small class="portfolio-profit-rate">${pct(rate)}</small>`}</span></td>
+          </tr>`;
+        }).join("")}</tbody>
+      </table>
+    </div>`;
+}
+
+function bindPortfolioTable(panel, positions, stockMarket) {
+  const body = $(".portfolio-table tbody", panel);
+  if (!body) return;
+  const entries = [...body.querySelectorAll("tr")].map((row, index) => ({
+    row, item: positions[index], name: positions[index].name || positions[index].symbol || "",
+    theme: positionThemeLabels(positions[index]).join(" · "),
+  }));
+  const buttons = [...panel.querySelectorAll("[data-portfolio-sort]")];
+  const sort = () => {
+    const key = portfolioSortKey;
+    const textual = key === "name" || key === "theme";
+    const value = entry => textual ? entry[key] || null : holdingNumber(entry.item[key]);
+    entries.sort((left, right) => {
+      const a = value(left), b = value(right);
+      if (a === null && b !== null) return 1;
+      if (b === null && a !== null) return -1;
+      const result = a === null ? 0 : textual ? portfolioCollator.compare(a, b) : a - b;
+      return portfolioSortDirection * result || portfolioCollator.compare(left.name, right.name);
+    });
+    for (const entry of entries) body.appendChild(entry.row);
+    for (const button of buttons) {
+      const direction = portfolioSortDirection === 1 ? "ascending" : "descending";
+      const active = button.dataset.portfolioSort === key;
+      if (active) button.parentElement.setAttribute("aria-sort", direction);
+      else button.parentElement.removeAttribute("aria-sort");
+      button.querySelector("span").textContent = active ? (portfolioSortDirection === 1 ? "▲" : "▼") : "↕";
+    }
+  };
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      const key = button.dataset.portfolioSort;
+      portfolioSortDirection = key === portfolioSortKey ? -portfolioSortDirection
+        : key === "name" || key === "theme" ? 1 : -1;
+      portfolioSortKey = key;
+      sort();
+    });
+  }
+  for (const { row, item } of entries) {
+    row.addEventListener("click", () => openChart({
+      ...rankedStock(item.symbol, stockMarket), ...item, price: item.current_price, return_1d: item.daily_change_rate,
+    }, stockMarket));
+  }
+  sort();
+}
+
 function renderPortfolio(data) {
   const panel=$("#accountPortfolio"); if(!panel)return;
   $("#stockHoldingsEmpty").hidden = Boolean(data);
@@ -129,7 +232,7 @@ function renderPortfolio(data) {
     return;
   }
   const selectedMarket = holdingsMarket;
-  const positions=(data.positions||[]).filter(item=>item.market===selectedMarket && matchesHoldingsTheme(item)).sort((left,right)=>Number(right.evaluation_amount||0)-Number(left.evaluation_amount||0)), label=selectedMarket==="us"?"미국":"국내", currencyCode=selectedMarket==="us"?"USD":"KRW";
+  const positions=(data.positions||[]).filter(item=>item.market===selectedMarket && matchesHoldingsTheme(item)), label=selectedMarket==="us"?"미국":"국내", currencyCode=selectedMarket==="us"?"USD":"KRW";
   const evaluation=positions.reduce((sum,item)=>sum+Number(item.evaluation_amount||0),0), profit=positions.reduce((sum,item)=>sum+Number(item.profit_loss||0),0), cost=evaluation-profit, rate=cost?profit/cost*100:0;
   const brokers=[...new Set(positions.map(item=>item.broker||"kis"))];
   const changes=data.changes||{}, changeItems=[];
@@ -142,12 +245,9 @@ function renderPortfolio(data) {
     ? `<p class="portfolio-connect-note"><b>토스증권 집 PC 동기화 ${tossReady?"완료":"대기"}</b>${tossConnection.synced_at?` · ${escapeHTML(new Date(tossConnection.synced_at).toLocaleString("ko-KR"))}`:" · PC 동기화 프로그램을 실행해 주세요."} · 매일 07:10 자동 동기화 · <a href="downloads/toss-browser-sync.zip" download>자동 엑셀·버튼 업데이트</a> · 업데이트 압축 해제 후 enable-daily-excel.cmd 실행</p>`
     : !tossReady?`<p class="portfolio-connect-note"><b>토스증권 연결 대기</b> · <a href="https://corp.tossinvest.com/ko/open-api" target="_blank" rel="noopener">공식 Open API 키 발급</a> 후 저장소 Secret을 등록하면 이 목록에 자동 합산됩니다.</p>`:"";
   panel.hidden=false;
-  panel.innerHTML=`<div class="section-head portfolio-section-head"><div class="portfolio-head-actions"><p>${escapeHTML(new Date(data.synced_at).toLocaleString("ko-KR"))} 기준</p><button type="button" class="secondary-button" id="portfolioRefresh" ${manualRefreshRunning?"disabled":""}>${manualRefreshRunning?"갱신 중…":"수량·가격 갱신"}</button><button type="button" class="secondary-button" id="portfolioRestore">누락일 기록 복원</button><button type="button" class="secondary-button" id="portfolioDownloadExcel">자산기록 엑셀 다운로드</button></div></div><div class="portfolio-summary">${metric("표시 증권사",`${brokers.length}개`)}${metric("평가금액",portfolioCurrency(evaluation,currencyCode))}${metric("평가손익",`<span class="price-change ${profit>=0?"up":"down"}">${portfolioCurrency(profit,currencyCode)}</span>`)}${metric("수익률",`<span class="price-change ${rate>=0?"up":"down"}">${pct(rate)}</span>`)}</div><div class="portfolio-changes"><b>${comparison}</b>${changeItems.length?changeItems.join(""):`<span class="portfolio-change unchanged">보유수량 변동 없음</span>`}</div>${positions.length?`<div class="portfolio-list">${positions.map((item,index)=>`<div class="portfolio-row clickable-portfolio" role="button" tabindex="0" data-position="${index}" aria-label="${escapeHTML(item.name)} 상세차트 열기"><span><small class="broker-badge ${item.broker==="toss"?"toss":"kis"}">${brokerLabel(item.broker)}</small><strong>${escapeHTML(item.name)}</strong><small>${escapeHTML(item.symbol)} · ${fmt(item.quantity,4)}주</small>${positionThemeTags(item)}</span><span><small>현재가</small><strong>${portfolioCurrency(item.current_price,item.currency)}</strong></span><span><small>일간 등락률</small><strong class="price-change ${item.daily_change_rate==null?"":Number(item.daily_change_rate)>=0?"up":"down"}">${pct(item.daily_change_rate)}</strong></span><span><small>평가금액</small><strong>${portfolioCurrency(item.evaluation_amount,item.currency)}</strong></span><span><small>평가손익</small><strong class="price-change ${Number(item.profit_loss)>=0?"up":"down"}">${portfolioCurrency(item.profit_loss,item.currency)} · ${pct(item.profit_rate)}</strong></span></div>`).join("")}</div>`:`<p class="portfolio-empty">${holdingsTheme ? "이 테마에 해당하는 증권사 보유종목이 없습니다." : `조회된 ${label}주식 보유잔고가 없습니다.`}</p>`}${tossNote}${(data.warnings||[]).length?`<p class="portfolio-warning">계좌 조회 경고: ${escapeHTML(data.warnings.join(" · "))}</p>`:""}<p id="portfolioRefreshStatus" class="portfolio-export-status" aria-live="polite"></p><p id="portfolioExportStatus" class="portfolio-export-status" aria-live="polite"></p>`;
+  panel.innerHTML=`<div class="section-head portfolio-section-head"><div class="portfolio-head-actions"><p>${escapeHTML(new Date(data.synced_at).toLocaleString("ko-KR"))} 기준</p><button type="button" class="secondary-button" id="portfolioRefresh" ${manualRefreshRunning?"disabled":""}>${manualRefreshRunning?"갱신 중…":"수량·가격 갱신"}</button><button type="button" class="secondary-button" id="portfolioRestore">누락일 기록 복원</button><button type="button" class="secondary-button" id="portfolioDownloadExcel">자산기록 엑셀 다운로드</button></div></div><div class="portfolio-summary">${metric("표시 증권사",`${brokers.length}개`)}${metric("평가금액",portfolioCurrency(evaluation,currencyCode))}${metric("평가손익",`<span class="price-change ${profit>=0?"up":"down"}">${portfolioCurrency(profit,currencyCode)}</span>`)}${metric("수익률",`<span class="price-change ${rate>=0?"up":"down"}">${pct(rate)}</span>`)}</div><div class="portfolio-changes"><b>${comparison}</b>${changeItems.length?changeItems.join(""):`<span class="portfolio-change unchanged">보유수량 변동 없음</span>`}</div>${positions.length ? portfolioPositionTable(positions) :`<p class="portfolio-empty">${holdingsTheme ? "이 테마에 해당하는 증권사 보유종목이 없습니다." : `조회된 ${label}주식 보유잔고가 없습니다.`}</p>`}${tossNote}${(data.warnings||[]).length?`<p class="portfolio-warning">계좌 조회 경고: ${escapeHTML(data.warnings.join(" · "))}</p>`:""}<p id="portfolioRefreshStatus" class="portfolio-export-status" aria-live="polite"></p><p id="portfolioExportStatus" class="portfolio-export-status" aria-live="polite"></p>`;
   $("#portfolioRefresh")?.addEventListener("click", () => refreshPortfolio(data));
-  panel.querySelectorAll("[data-position]").forEach(row => {
-    const open = () => { const item = positions[Number(row.dataset.position)]; openChart({ ...rankedStock(item.symbol, selectedMarket), ...item, price:item.current_price, return_1d:item.daily_change_rate }, selectedMarket); };
-    row.addEventListener("click", open); row.addEventListener("keydown", event => { if(event.key==="Enter"||event.key===" "){event.preventDefault();open();} });
-  });
+  bindPortfolioTable(panel, positions, selectedMarket);
   $("#portfolioRestore")?.addEventListener("click",()=>window.PortfolioHistory.open());
   $("#portfolioDownloadExcel")?.addEventListener("click",async event=>{const button=event.currentTarget,status=$("#portfolioExportStatus"),original=button.textContent;button.disabled=true;button.textContent="엑셀 생성 중…";status.textContent="";status.classList.remove("error");try{const result=await window.PortfolioExcel.download(data);status.textContent=`최근 ${result.days}일 · ${result.records}개 종목 기록을 다운로드했습니다.`;}catch(error){status.textContent=error.message;status.classList.add("error");}finally{button.disabled=false;button.textContent=original;}});
 }

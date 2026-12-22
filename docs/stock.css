@@ -136,8 +136,7 @@
   min-width: 0;
   padding: clamp(9px, 1.6vw, 16px);
 }
-#accountPortfolio .portfolio-summary > div > span,
-#accountPortfolio .portfolio-row small {
+#accountPortfolio .portfolio-summary > div > span {
   font-size: .875rem;
   line-height: 1.4;
 }
@@ -148,31 +147,11 @@
   line-height: 1.2;
   overflow-wrap: anywhere;
 }
-#accountPortfolio .portfolio-row {
-  grid-template-columns: minmax(0, 1.6fr) repeat(4, minmax(0, 1fr));
-  gap: clamp(9px, 1.4cqi, 22px);
-  padding: clamp(12px, 1.7cqi, 20px);
-}
-#accountPortfolio .portfolio-row > span { min-width: 0; }
-#accountPortfolio .portfolio-row > span:nth-child(2),
-#accountPortfolio .portfolio-row > span:nth-child(3) { display: block; }
-#accountPortfolio .portfolio-row strong {
-  font-size: clamp(.95rem, 1.6cqi, 1.2rem);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-#accountPortfolio .portfolio-row > span:first-child strong {
-  font-size: clamp(1.05rem, 1.9cqi, 1.35rem);
-}
-#accountPortfolio .portfolio-row .broker-badge { font-size: .78rem; }
 #accountPortfolio .portfolio-changes,
 #accountPortfolio .portfolio-connect-note,
 #accountPortfolio .portfolio-warning { font-size: .875rem; }
 @container (max-width: 720px) {
-  #accountPortfolio .portfolio-summary,
-  #accountPortfolio .portfolio-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #accountPortfolio .portfolio-row > span:first-child { grid-column: 1 / -1; }
+  #accountPortfolio .portfolio-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 #accountPortfolio .portfolio-summary .price-change {
   margin-left: 0;
@@ -180,7 +159,65 @@
 }
 #accountPortfolio .portfolio-summary .price-change.up { color: var(--red); }
 #accountPortfolio .portfolio-summary .price-change.down { color: #6fa6ff; }
-#accountPortfolio .portfolio-row .price-change {
-  margin-left: 0;
-  white-space: normal;
+
+
+.portfolio-table-hint { display: none; margin: 8px 0 0; color: var(--muted); font-size: .78rem; }
+.portfolio-table-scroll { margin-top: 10px; overflow-x: auto; }
+.portfolio-table {
+  width: 100%;
+  min-width: 800px;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: .95rem;
+  font-variant-numeric: tabular-nums;
+}
+.portfolio-col-name { width: 25%; }
+.portfolio-col-price, .portfolio-col-change { width: 11%; }
+.portfolio-col-quantity { width: 8%; }
+.portfolio-col-theme { width: 13%; }
+.portfolio-col-value { width: 14%; }
+.portfolio-col-profit { width: 18%; }
+.portfolio-table :is(th, td) {
+  padding: 4px clamp(6px, .65cqi, 12px);
+  white-space: nowrap;
+  text-align: right;
+}
+.portfolio-table :is(th, td):is(:first-child, :nth-child(5)) { text-align: left; }
+.portfolio-table thead { color: var(--muted); background: var(--surface-2); }
+.portfolio-table th { font-size: .78rem; font-weight: 650; }
+.portfolio-table th button, .portfolio-stock-name {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.portfolio-table th button { padding: 4px 0; }
+.portfolio-table th button span { width: 1em; display: inline-block; margin-left: 4px; font-size: .72em; }
+.portfolio-table th[aria-sort] button, .portfolio-table th button:hover { color: var(--cyan); }
+.portfolio-table tbody tr { border-bottom: 1px solid var(--line); cursor: pointer; }
+.portfolio-table tbody tr:hover, .portfolio-table tbody tr:focus-within { background: rgba(77,141,255,.08); }
+.portfolio-table td { line-height: 1.35; overflow: hidden; text-overflow: ellipsis; }
+.portfolio-identity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.portfolio-stock-name, .portfolio-theme-cell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.portfolio-stock-name { padding: 2px 0; font-weight: 750; text-align: left; }
+.portfolio-stock-name:hover { text-decoration: underline; }
+.portfolio-ticker, .portfolio-profit-rate { color: var(--muted); font-size: .75rem; }
+.portfolio-table .broker-badge { flex: none; margin: 0; font-size: .69rem; }
+.portfolio-theme-cell { display: block; color: var(--cyan); font-size: .82rem; }
+.portfolio-table .price-change { margin-left: 0; }
+.portfolio-profit-rate { margin-left: 2px; }
+@container (max-width: 799px) {
+  .portfolio-table-hint { display: block; }
+  .portfolio-table-scroll { margin-top: 4px; }
 }
