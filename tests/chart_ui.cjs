@@ -55,7 +55,29 @@ const tick=()=>new Promise(resolve=>setTimeout(resolve,15));
    assert.match(find('#accountPortfolio').textContent, /테스트종목/);
    await tick();
    assert.match(find('#stockHoldingsTheme').textContent, /테스트 테마 \(1\)/);
-   assert.match(find('#accountPortfolio .stock-holding-theme-tag').textContent, /테스트 테마/);
+   assert.match(find('#accountPortfolio .portfolio-theme-cell').textContent, /테스트 테마/);
+   const holding = context.sample.positions[0];
+   context.sample.positions = [
+    { ...holding, name:'가종목', current_price:9, daily_change_rate:0 },
+    { ...holding, name:'나종목', current_price:'51', daily_change_rate:-2 },
+    { ...holding, name:'다종목', current_price:null, daily_change_rate:null },
+   ];
+   window.dispatchEvent(new window.CustomEvent('kis-portfolio-sync', { detail:context.sample }));
+   const priceHeader = find('[data-portfolio-sort="current_price"]');
+   const order = () => [...document.querySelectorAll('.portfolio-stock-name')].map(button => button.textContent);
+   priceHeader.click();
+   assert.deepEqual(order(), ['나종목','가종목','다종목'], 'prices sort numerically with missing prices last');
+   assert.equal(priceHeader.parentElement.getAttribute('aria-sort'),'descending');
+   priceHeader.click();
+   assert.deepEqual(order(), ['가종목','나종목','다종목'], 'second click reverses price order');
+   find('[data-portfolio-sort="daily_change_rate"]').click();
+   assert.deepEqual(order(), ['가종목','나종목','다종목'], 'zero daily change remains sortable');
+   find('[data-portfolio-sort="name"]').click();
+   assert.deepEqual(order(), ['가종목','나종목','다종목']);
+   find('[data-portfolio-sort="name"]').click();
+   assert.deepEqual(order(), ['다종목','나종목','가종목']);
+   context.sample.positions = [holding];
+   window.dispatchEvent(new window.CustomEvent('kis-portfolio-sync', { detail:context.sample }));
    const selector = find('#stockHoldingsTheme');
    Object.defineProperty(selector,'value',{configurable:true,value:'test'});
    selector.dispatchEvent(new window.Event('change'));
@@ -78,7 +100,7 @@ const tick=()=>new Promise(resolve=>setTimeout(resolve,15));
    window.PortfolioExcel.download=async()=>({days:2,records:3});
    document.querySelector('#portfolioDownloadExcel').click();await tick();
    assert.match(document.querySelector('#portfolioExportStatus').textContent,/2일 · 3개/);
-   document.querySelector('[data-position]').click();
+   find('.portfolio-stock-name').click();
   }
   await tick();assert.equal(document.querySelector('#detailChart').hidden,false);assert.equal(document.querySelector('#'+(name==='index.html'?'chartDialog':'stockChartDialog')).open,true);
   for(const interval of ['1h','4h','1w','1d']){
