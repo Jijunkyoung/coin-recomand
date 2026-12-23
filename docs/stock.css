@@ -89,7 +89,9 @@
 .stock-value-market button strong { font-size: clamp(.86rem, 1.6vw, 1.15rem); }
 
 #stockTimestamp[hidden], .stock-main[hidden] { display: none; }
-.stock-investments > h1 { margin: 0; font-size: 1.5rem; }
+.stock-investment-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.stock-investment-heading h1 { margin: 0; font-size: 1.5rem; }
+#portfolioRefresh[hidden], #portfolioRefreshStatus:empty { display: none; }
 .stock-investments > .account-portfolio { margin-top: 14px; }
 .stock-holdings-section { margin-top: 28px; }
 .stock-holdings-section > .account-portfolio { margin: 12px 0; }
