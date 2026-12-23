@@ -45,6 +45,9 @@ class StockWorkbenchTests(unittest.TestCase):
         theme = report["theme_board"]["themes"][0]
         self.assertEqual((theme["count"], theme["expected_count"]), (2, 4))
         self.assertEqual(theme["return_1d"], 0)
+        self.assertEqual(theme["weekly_count"], 2)
+        self.assertAlmostEqual(theme["return_5"], (159 / 154 - 1) * 100)
+        self.assertEqual(report["theme_board"]["weekly_date"], rows[-1]["date"])
         self.assertEqual(theme["relative"], -1)
         self.assertEqual(theme["breadth"], 50)
         self.assertEqual([x["symbol"] for x in theme["leaders"]], ["A", "B"])
@@ -63,12 +66,15 @@ class StockWorkbenchTests(unittest.TestCase):
         add_fund_quotes(catalog, "ETF test", None, {"C": (50, 99)})
         self.assertEqual(catalog["supplemental_count"], 1)
         report = {"market": "kr", "benchmark": {"name": "ETF", "history": [{"date": day}], "return_1d": 1},
-                  "rankings": []}
+                  "rankings": [{"symbol": "A", "history": history(6)}, {"symbol": "B", "history": history(4)}]}
         attach_themes(report, settings, [], NOW, catalog)
         by_id = {row["id"]: row for row in report["theme_board"]["themes"]}
         theme = by_id["semiconductor"]
         self.assertEqual((theme["count"], theme["expected_count"]), (2, 3))
         self.assertEqual((theme["return_1d"], theme["relative"]), (3, 2))
+        self.assertEqual(theme["weekly_count"], 1)
+        self.assertAlmostEqual(theme["return_5"], 5)
+        self.assertIsNone(by_id["unclassified"]["return_5"])
         self.assertEqual([row["symbol"] for row in theme["leaders"]], ["B", "A"])
         self.assertEqual(by_id["unclassified"]["leaders"][0]["symbol"], "D")
         catalog["session"] = None

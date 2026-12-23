@@ -19,6 +19,12 @@ const tick=()=>new Promise(resolve=>setTimeout(resolve,5));
    {symbol:'A',name:'Alpha',price:100,return_1d:2,rsi:0,volume_ratio:2,score:80,sector_ids:['t'],screening:{date:'2026-11-24',sma50:90,sma200:80,low_52w:99,drawdown_52w:-2,return_21:5,estimated_turnover:1000}},
    {symbol:'B',name:'Beta',price:90,return_1d:-2,rsi:60,volume_ratio:.5,score:40,sector_ids:['t'],screening:{date:'2026-11-24',sma50:100,drawdown_52w:null,return_21:null,estimated_turnover:900}},
    {symbol:'C',name:'=HYPERLINK("evil")',price:120,return_1d:0,rsi:null,volume_ratio:null,score:50,sector_ids:[],screening:{date:'2026-11-24',sma50:null,drawdown_52w:null}}],theme_board:{benchmark:'SPY',observed_at:null,note:'설정된 분석종목 · 종가×거래량 추정',themes:[{id:'t',label:'Test',date:'2026-11-24',count:2,expected_count:3,return_1d:0,relative:-1,breadth:50,estimated_turnover:1900,turnover_coverage:2,concentration:52.6,leaders:[{symbol:'A',name:'Alpha',return_1d:2}]}],news:[{sector_id:'t',title:'<img src=x>',url:'javascript:alert(1)',source:'Source',published_at:'2026-11-25T01:00:00Z'}]}};
+  report.theme_board.weekly_date='2026-11-24';
+  Object.assign(report.theme_board.themes[0],{return_5:-1,weekly_count:2});
+  report.theme_board.themes.push(
+   {...report.theme_board.themes[0],id:'q',label:'Other',return_5:5,return_1d:-1,weekly_count:1},
+   {...report.theme_board.themes[0],id:'r',label:'No prices',return_5:null,return_1d:null,weekly_count:0},
+  );
   const root=document.querySelector('#stockWorkbench');
   const research=document.createElement('div');
   research.append(document.querySelector('#stockMarketResearchTemplate').content.cloneNode(true));
@@ -37,6 +43,17 @@ const tick=()=>new Promise(resolve=>setTimeout(resolve,5));
   const memberQuery=root.querySelector('[data-theme-member-query]');
   memberQuery.value='missing';memberQuery.dispatchEvent(new window.Event('input',{bubbles:true}));
   assert.match(root.querySelector('[data-theme-member-list]').textContent,/일치하는 종목이 없습니다/);
+  const sortedThemes=()=>[...root.querySelectorAll('[data-theme-rows] [data-theme]')].map(button=>button.dataset.theme);
+  assert.deepEqual(sortedThemes(),['t','q','r']);
+  const weekly=root.querySelector('[data-theme-sort="return_5"]');
+  assert.equal(weekly.parentElement.nextElementSibling.querySelector('button').dataset.themeSort,'return_1d');
+  weekly.click();
+  assert.deepEqual(sortedThemes(),['q','t','r']);
+  assert.equal(weekly.parentElement.getAttribute('aria-sort'),'descending');
+  weekly.click();
+  assert.deepEqual(sortedThemes(),['t','q','r']);
+  assert.equal(weekly.parentElement.getAttribute('aria-sort'),'ascending');
+  assert.equal(root.querySelector('[data-theme-members]'),disclosure,'sorting preserves the selected theme panel');
   root.querySelector('[data-wb-tab="screener"]').click();
   await tick();
   assert.equal(root.querySelectorAll('#wbSearchResults tbody tr').length,50);
