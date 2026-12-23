@@ -245,36 +245,55 @@ function renderPortfolio(data) {
     ? `<p class="portfolio-connect-note"><b>토스증권 집 PC 동기화 ${tossReady?"완료":"대기"}</b>${tossConnection.synced_at?` · ${escapeHTML(new Date(tossConnection.synced_at).toLocaleString("ko-KR"))}`:" · PC 동기화 프로그램을 실행해 주세요."} · 매일 07:10 자동 동기화 · <a href="downloads/toss-browser-sync.zip" download>자동 엑셀·버튼 업데이트</a> · 업데이트 압축 해제 후 enable-daily-excel.cmd 실행</p>`
     : !tossReady?`<p class="portfolio-connect-note"><b>토스증권 연결 대기</b> · <a href="https://corp.tossinvest.com/ko/open-api" target="_blank" rel="noopener">공식 Open API 키 발급</a> 후 저장소 Secret을 등록하면 이 목록에 자동 합산됩니다.</p>`:"";
   panel.hidden=false;
-  panel.innerHTML=`<div class="section-head portfolio-section-head"><div class="portfolio-head-actions"><p>${escapeHTML(new Date(data.synced_at).toLocaleString("ko-KR"))} 기준</p><button type="button" class="secondary-button" id="portfolioRefresh" ${manualRefreshRunning?"disabled":""}>${manualRefreshRunning?"갱신 중…":"수량·가격 갱신"}</button><button type="button" class="secondary-button" id="portfolioRestore">누락일 기록 복원</button><button type="button" class="secondary-button" id="portfolioDownloadExcel">자산기록 엑셀 다운로드</button></div></div><div class="portfolio-summary">${metric("표시 증권사",`${brokers.length}개`)}${metric("평가금액",portfolioCurrency(evaluation,currencyCode))}${metric("평가손익",`<span class="price-change ${profit>=0?"up":"down"}">${portfolioCurrency(profit,currencyCode)}</span>`)}${metric("수익률",`<span class="price-change ${rate>=0?"up":"down"}">${pct(rate)}</span>`)}</div><div class="portfolio-changes"><b>${comparison}</b>${changeItems.length?changeItems.join(""):`<span class="portfolio-change unchanged">보유수량 변동 없음</span>`}</div>${positions.length ? portfolioPositionTable(positions) :`<p class="portfolio-empty">${holdingsTheme ? "이 테마에 해당하는 증권사 보유종목이 없습니다." : `조회된 ${label}주식 보유잔고가 없습니다.`}</p>`}${tossNote}${(data.warnings||[]).length?`<p class="portfolio-warning">계좌 조회 경고: ${escapeHTML(data.warnings.join(" · "))}</p>`:""}<p id="portfolioRefreshStatus" class="portfolio-export-status" aria-live="polite"></p><p id="portfolioExportStatus" class="portfolio-export-status" aria-live="polite"></p>`;
-  $("#portfolioRefresh")?.addEventListener("click", () => refreshPortfolio(data));
+  panel.innerHTML=`<div class="section-head portfolio-section-head"><div class="portfolio-head-actions"><p>${escapeHTML(new Date(data.synced_at).toLocaleString("ko-KR"))} 기준</p><button type="button" class="secondary-button" id="portfolioRestore">누락일 기록 복원</button><button type="button" class="secondary-button" id="portfolioDownloadExcel">자산기록 엑셀 다운로드</button></div></div><div class="portfolio-summary">${metric("표시 증권사",`${brokers.length}개`)}${metric("평가금액",portfolioCurrency(evaluation,currencyCode))}${metric("평가손익",`<span class="price-change ${profit>=0?"up":"down"}">${portfolioCurrency(profit,currencyCode)}</span>`)}${metric("수익률",`<span class="price-change ${rate>=0?"up":"down"}">${pct(rate)}</span>`)}</div><div class="portfolio-changes"><b>${comparison}</b>${changeItems.length?changeItems.join(""):`<span class="portfolio-change unchanged">보유수량 변동 없음</span>`}</div>${positions.length ? portfolioPositionTable(positions) :`<p class="portfolio-empty">${holdingsTheme ? "이 테마에 해당하는 증권사 보유종목이 없습니다." : `조회된 ${label}주식 보유잔고가 없습니다.`}</p>`}${tossNote}${(data.warnings||[]).length?`<p class="portfolio-warning">계좌 조회 경고: ${escapeHTML(data.warnings.join(" · "))}</p>`:""}<p id="portfolioExportStatus" class="portfolio-export-status" aria-live="polite"></p>`;
   bindPortfolioTable(panel, positions, selectedMarket);
   $("#portfolioRestore")?.addEventListener("click",()=>window.PortfolioHistory.open());
   $("#portfolioDownloadExcel")?.addEventListener("click",async event=>{const button=event.currentTarget,status=$("#portfolioExportStatus"),original=button.textContent;button.disabled=true;button.textContent="엑셀 생성 중…";status.textContent="";status.classList.remove("error");try{const result=await window.PortfolioExcel.download(data);status.textContent=`최근 ${result.days}일 · ${result.records}개 종목 기록을 다운로드했습니다.`;}catch(error){status.textContent=error.message;status.classList.add("error");}finally{button.disabled=false;button.textContent=original;}});
 }
 
-async function refreshPortfolio(previous) {
-  if (manualRefreshRunning) return; manualRefreshRunning = true;
-  const local = previous.connections?.toss?.source === "local_pc";
-  const before = previous.connections?.toss?.synced_at;
-  const status = message => { const element = $("#portfolioRefreshStatus"); if(element)element.textContent = message; };
-  $("#portfolioRefresh").disabled = true; $("#portfolioRefresh").textContent = "갱신 중…";
+async function refreshPortfolio() {
+  const userId = window.CoinAuth?.user?.id;
+  if (!userId || manualRefreshRunning) return;
+  const button = $("#portfolioRefresh");
+  const message = $("#portfolioRefreshStatus");
+  const status = (text, error = false) => {
+    if (window.CoinAuth?.user?.id !== userId) return;
+    message.textContent = text;
+    message.classList.toggle("error", error);
+  };
+  const toss = portfolio?.connections?.toss;
+  manualRefreshRunning = true;
+  button.disabled = true;
+  button.textContent = "새로고침 중…";
+  status("보유종목과 평가금액을 불러오는 중입니다.");
   try {
-    if (local) window.location.href = "coin-toss-sync://run";
-    if (local) {
+    if (toss?.source === "local_pc") {
+      window.location.href = "coin-toss-sync://run";
       status("집 PC 동기화 프로그램의 실행을 허용해 주세요. 완료된 수량·가격을 기다리고 있습니다.");
-      const until = Date.now() + 90000; let complete = false;
+      const until = Date.now() + 90000;
+      let complete = false;
       while (Date.now() < until) {
-        await new Promise(resolve=>setTimeout(resolve,3000));
-        if (!window.CoinAuth?.user) throw new Error("로그인이 필요합니다.");
+        await new Promise(resolve => setTimeout(resolve, 3000));
+        if (window.CoinAuth?.user?.id !== userId) return;
         const result = await window.CoinAuth.tossSyncStatus();
-        if (result.synced_at && (!before || Date.parse(result.synced_at) > Date.parse(before))) { complete = true; break; }
+        if (result.synced_at && (!toss.synced_at || Date.parse(result.synced_at) > Date.parse(toss.synced_at))) {
+          complete = true;
+          break;
+        }
       }
-      if (!complete) throw new Error("PC 동기화 완료를 확인하지 못했습니다. 집 PC에서 아래 ‘버튼 연결파일’을 한 번 실행하고 다시 눌러 주세요. 기존 자료는 유지됩니다.");
+      if (!complete) throw new Error("집 PC에서 토스증권 동기화가 완료되지 않았습니다. PC 프로그램을 확인해 주세요.");
     }
-    await window.CoinAuth.syncBrokerageHoldings({force:true});
-    status("보유수량·가격 갱신 완료");
-  } catch (error) { status(error.message); }
-  finally { manualRefreshRunning = false; const button=$("#portfolioRefresh");if(button){button.disabled=false;button.textContent="수량·가격 갱신";} }
+    const result = await window.CoinAuth.syncBrokerageHoldings({ force: true });
+    status(result?.warnings?.length
+      ? "조회 완료 · 일부 계좌나 시세의 갱신 상태를 통합 보유현황에서 확인해 주세요."
+      : "보유수량·가격 갱신 완료");
+  } catch (error) {
+    status(error.message || "새로고침에 실패했습니다.", true);
+  } finally {
+    manualRefreshRunning = false;
+    button.disabled = false;
+    button.textContent = "새로고침";
+  }
 }
 
 function parseManualHoldings(value) {
@@ -536,6 +555,8 @@ function renderHoldingsMarket() {
 function renderInvestmentAccess(user) {
   $("#stockInvestmentLogin").hidden = Boolean(user);
   $("#stockHoldingsSection").hidden = !user;
+  $("#portfolioRefresh").hidden = !user;
+  if (!user) $("#portfolioRefreshStatus").textContent = "";
 }
 
 holdingsPicker.addEventListener("click", event => {
@@ -546,6 +567,7 @@ holdingsPicker.addEventListener("click", event => {
   try { localStorage.setItem(holdingsPreference, next); } catch {}
   renderHoldingsMarket();
 });
+$("#portfolioRefresh").addEventListener("click", refreshPortfolio);
 $("#stockInvestmentLoginOpen").addEventListener("click", () => window.CoinAuth?.open("login"));
 window.addEventListener("coin-auth-change", event => {
   const { user, profile } = event.detail || {};
