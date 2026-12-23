@@ -223,3 +223,14 @@
   .portfolio-table-hint { display: block; }
   .portfolio-table-scroll { margin-top: 4px; }
 }
+
+.wb-table th [data-theme-sort] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  white-space: nowrap;
+}
+.wb-table th [data-theme-sort] span { min-width: 1em; font-size: .72em; }
+.wb-table th[aria-sort] [data-theme-sort] { color: var(--cyan); }
+.wb-table caption > .wb-note { display: block; margin-top: 6px; }

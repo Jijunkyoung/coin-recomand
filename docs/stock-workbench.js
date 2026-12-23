@@ -119,6 +119,40 @@ window.StockWorkbench = { create: function (root, market, lookup, researchRoot) 
     if (active === 'themes') drawThemes(pane);
     if (active === 'screener') { loadScreenerSources(); drawScreener(pane); }
   }
+  const themeColumns = [
+    ['label', '테마 / 수집범위'], ['return_5', '주간'], ['return_1d', '일간'],
+    ['relative', '기준 ETF 대비'], ['breadth', '상승 종목 비율'], ['estimated_turnover', '추정 거래대금'],
+  ];
+  let themeSortKey = 'return_1d', themeSortDirection = 'descending';
+  const themeCollator = new Intl.Collator('ko-KR', { numeric: true });
+  function drawThemeTable() {
+    const body = root.querySelector('[data-theme-rows]');
+    if (!body) return;
+    const ascending = themeSortDirection === 'ascending';
+    const key = themeSortKey;
+    const rows = [...themes()].sort((left, right) => {
+      const byName = themeCollator.compare(left.label, right.label);
+      if (key === 'label') return ascending ? byName : -byName;
+      const a = num(left[key]), b = num(right[key]);
+      if (a === null || b === null) return a === b ? byName : a === null ? 1 : -1;
+      return (ascending ? a - b : b - a) || byName;
+    });
+    body.innerHTML = rows.map(row => `<tr data-theme-label="${esc(row.label.toLowerCase())}" class="${row.id === selectedTheme ? 'wb-selected' : ''}">
+      <td><button type="button" data-theme="${esc(row.id)}" aria-pressed="${row.id === selectedTheme}">${esc(row.label)}</button><small>${row.count} / ${row.expected_count}종목</small></td>
+      <td class="${tone(row.return_5)}">${pct(row.return_5)}${row.weekly_count ? `<small>${row.weekly_count}종목</small>` : ''}</td>
+      <td class="${tone(row.return_1d)}">${pct(row.return_1d)}</td>
+      <td class="${tone(row.relative)}">${num(row.relative) === null ? '—' : `${fmt(row.relative)}%p`}</td>
+      <td>${num(row.breadth) === null ? '—' : `${fmt(row.breadth)}%<span class="wb-bar"><i style="width:${Math.max(0,Math.min(100,num(row.breadth)))}%"></i></span>`}</td>
+      <td>${short(row.estimated_turnover)}<small>${esc(data.currency)} · ${row.turnover_coverage}종목</small></td>
+    </tr>`).join('');
+    for (const button of root.querySelectorAll('[data-theme-sort]')) {
+      const active = button.dataset.themeSort === key;
+      if (active) button.parentElement.setAttribute('aria-sort', themeSortDirection);
+      else button.parentElement.removeAttribute('aria-sort');
+      button.querySelector('span').textContent = active ? (ascending ? '▲' : '▼') : '↕';
+    }
+    filterThemeRows();
+  }
   function drawThemes(pane) {
     const rows = themes();
     if (!rows.length) { pane.innerHTML = empty('새 분석자료에 테마 데이터가 없습니다. 다음 분석 완료 후 새로고침해 주세요.'); return; }
@@ -127,13 +161,14 @@ window.StockWorkbench = { create: function (root, market, lookup, researchRoot) 
     const valid = rows.filter(x => num(x.return_1d) !== null);
     pane.innerHTML = `<div class="wb-summary"><div><small>관측일</small><strong>${esc(selected.date || (data.theme_board.observed_at ? dateTime(data.theme_board.observed_at) + ' KST 조회' : '미수집'))}</strong></div><div><small>분석 테마</small><strong>${valid.length} / ${rows.length}</strong></div><div><small>상승 / 하락</small><strong>${valid.filter(x => x.return_1d > 0).length} / ${valid.filter(x => x.return_1d < 0).length}</strong></div><div><small>비교 기준</small><strong>${esc(data.theme_board.benchmark || '미수집')}</strong></div></div>
       <p class="wb-note">${esc(data.theme_board.note)}</p>${(data.theme_news_warnings || []).length ? `<details class="wb-health"><summary>테마 뉴스 수집 상태</summary><p>${data.theme_news_warnings.map(esc).join(' · ')}</p></details>` : ''}
-      <div class="wb-theme-layout"><div class="wb-scroll"><table class="wb-table"><caption>테마별 일간 강도 · 등락률순 <label class="wb-theme-search">테마 검색 <input type="search" data-theme-query value="${esc(themeQuery)}" placeholder="테마·업종명"></label></caption><thead><tr><th>테마 / 수집범위</th><th>일간</th><th>기준 ETF 대비</th><th>상승 종목 비율</th><th>추정 거래대금</th></tr></thead><tbody>${rows.map(row => `<tr data-theme-label="${esc(row.label.toLowerCase())}" class="${row.id === selectedTheme ? 'wb-selected' : ''}"><td><button type="button" data-theme="${esc(row.id)}" aria-pressed="${row.id === selectedTheme}">${esc(row.label)}</button><small>${row.count} / ${row.expected_count}종목</small></td><td class="${tone(row.return_1d)}">${pct(row.return_1d)}</td><td class="${tone(row.relative)}">${num(row.relative) === null ? '—' : `${fmt(row.relative)}%p`}</td><td>${fmt(row.breadth)}%<span class="wb-bar"><i style="width:${Math.max(0,Math.min(100,num(row.breadth) || 0))}%"></i></span></td><td>${short(row.estimated_turnover)}<small>${esc(data.currency)} · ${row.turnover_coverage}종목</small></td></tr>`).join('')}</tbody></table></div>
+      <div class="wb-theme-layout"><div class="wb-scroll"><table class="wb-table"><caption>테마별 주간·일간 현황 <label class="wb-theme-search">테마 검색 <input type="search" data-theme-query value="${esc(themeQuery)}" placeholder="테마·업종명"></label><small class="wb-note">주간은 최근 5거래일 수익률의 평균 · 일봉 이력이 있는 종목 기준${data.theme_board.weekly_date ? ` · ${esc(data.theme_board.weekly_date)} 기준` : ''}</small></caption>
+      <thead><tr>${themeColumns.map(([key, label]) => `<th scope="col"><button type="button" data-theme-sort="${key}">${label}<span aria-hidden="true"></span></button></th>`).join('')}</tr></thead><tbody data-theme-rows></tbody></table></div>
       <aside class="wb-side"><h3>${esc(selected.label)} 주도주</h3><p class="wb-note">시세 수집 종목의 일간 등락률순 · 거래대금 1위 비중 ${num(selected.concentration) === null ? '—' : `${fmt(selected.concentration)}%`}</p>${selected.leaders.length ? selected.leaders.map(stock => `<div class="wb-leader">${stockButton(stock)}<b class="${tone(stock.return_1d)}">${pct(stock.return_1d)}</b></div>`).join('') : empty('비교 가능한 종목 없음')}
       ${window.StockThemeCatalog && data.theme_board.observed_at !== undefined ? `<details class="wb-theme-members" data-theme-members><summary>테마 구성종목 전체 보기 (${selected.expected_count})</summary>
         <label class="wb-theme-search">종목 검색 <input type="search" data-theme-member-query value="${esc(memberQuery)}" placeholder="종목명·코드"></label>
         <div data-theme-member-list aria-live="polite"></div></details>` : ''}
       <h3>최근 24시간 관련 뉴스</h3><p class="wb-note">대표 종목 Yahoo Finance RSS · 원문 언어</p>${newsHTML((data.theme_board.news || []).filter(x => x.sector_id === selectedTheme))}</aside></div>`;
-    filterThemeRows();
+    drawThemeTable();
     const disclosure = pane.querySelector('[data-theme-members]');
     disclosure?.addEventListener('toggle', async () => {
       if (!disclosure.open) return;
@@ -272,6 +307,16 @@ window.StockWorkbench = { create: function (root, market, lookup, researchRoot) 
     const tab=event.target.closest('[data-wb-tab]');if(tab){active=tab.dataset.wbTab;root.querySelectorAll('[data-wb-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b===tab)));drawPane();return;}
     const star=event.target.closest('[data-favorite]');if(star){const id=star.dataset.favorite;favorites.has(id)?favorites.delete(id):favorites.add(id);try{localStorage.setItem(favoriteKey,JSON.stringify([...favorites]));}catch(_){}drawResults();window.dispatchEvent(new window.CustomEvent('stock-favorites-change'));return;}
     const stock=event.target.closest('[data-stock]');if(stock){const row=(active === "screener" ? screenerStocks?.get(keyOf(stock.dataset.stock)) : stocks().find(x=>x.symbol===stock.dataset.stock)) || (active === 'themes' && themes().find(x=>x.id===selectedTheme)?.leaders.find(x=>x.symbol===stock.dataset.stock) || catalog?.bySymbol.get(window.StockThemeCatalog.symbolKey(stock.dataset.stock)));if(row)openStock?.(row);return;}
+    const sortHeader = event.target.closest('[data-theme-sort]');
+    if (sortHeader) {
+      const key = sortHeader.dataset.themeSort;
+      themeSortDirection = themeSortKey === key
+        ? (themeSortDirection === 'ascending' ? 'descending' : 'ascending')
+        : (key === 'label' ? 'ascending' : 'descending');
+      themeSortKey = key;
+      drawThemeTable();
+      return;
+    }
     const theme=event.target.closest('[data-theme]');if(theme){selectedTheme=theme.dataset.theme;memberQuery='';memberPage=0;drawPane();return;}
     const preset=event.target.closest('[data-preset]');if(preset){screenerPage=0;Object.assign(filters,{query:'',sector:'',returnPeriod:'1d',returnMin:'',returnMax:'',rsiMin:'',rsiMax:'',volumeMin:'',average:'',favorites:false,preset:''});if(preset.dataset.preset==='trend')filters.average='50:above';if(preset.dataset.preset==='oversold')filters.rsiMax='30';if(['high','low'].includes(preset.dataset.preset))filters.preset=preset.dataset.preset;drawPane();return;}
     const screenerPager = event.target.closest('[data-screener-page]');

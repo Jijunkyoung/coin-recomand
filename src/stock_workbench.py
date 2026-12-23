@@ -45,6 +45,18 @@ def screening_metrics(history: list[dict], now: datetime | None = None) -> dict:
     return result
 
 
+def weekly_theme_metrics(symbols, rankings, date):
+    if not date:
+        return {"return_5": None, "weekly_count": 0}
+    returns = []
+    for symbol in symbols:
+        screening = rankings.get(symbol, {}).get("screening", {})
+        change = number(screening.get("return_5"))
+        if screening.get("date") == date and change is not None:
+            returns.append(change)
+    return {"return_5": statistics.mean(returns) if returns else None, "weekly_count": len(returns)}
+
+
 def attach_themes(report: dict, settings: dict, news: list[dict], now: datetime | None = None, catalog: dict | None = None) -> None:
     market = report["market"]
     definitions = settings.get("sectors", {})
@@ -57,6 +69,7 @@ def attach_themes(report: dict, settings: dict, news: list[dict], now: datetime 
     if catalog:
         attach_catalog_themes(report, catalog, news, date, benchmark_return)
         return
+    ranked = {stock["symbol"]: stock for stock in report.get("rankings", [])}
     themes = []
     for key, definition in definitions.items():
         expected = set(definition.get(market, []))
@@ -71,6 +84,7 @@ def attach_themes(report: dict, settings: dict, news: list[dict], now: datetime 
         total = sum(turnover) if turnover else None
         themes.append({"id": key, "label": definition["label"], "date": date, "count": len(members),
                        "expected_count": len(expected), "return_1d": change,
+                       **weekly_theme_metrics(expected, ranked, date),
                        "relative": change - benchmark_return if change is not None and benchmark_return is not None else None,
                        "breadth": sum(float(row["return_1d"]) > 0 for row in members) / len(members) * 100 if members else None,
                        "estimated_turnover": total,
@@ -79,7 +93,7 @@ def attach_themes(report: dict, settings: dict, news: list[dict], now: datetime 
                        "leaders": [{field: row.get(field) for field in ("symbol", "name", "price", "return_1d", "score")} for row in leaders]})
     themes.sort(key=lambda row: (row["return_1d"] is None, -(row["return_1d"] or 0), row["id"]))
     report["theme_board"] = {"themes": themes, "news": [row for row in news if row.get("market") == market and row["sector_id"] in {x["id"] for x in themes}],
-                             "benchmark": (report.get("benchmark") or {}).get("name"),
+                             "benchmark": (report.get("benchmark") or {}).get("name"), "weekly_date": date,
                              "note": "설정된 분석종목 범위 · 같은 관측일의 일간 등락률 단순평균. 테마 간 종목 중복 가능. 거래대금은 종가×거래량 추정치이며 실제 체결대금이 아닙니다. 52주는 252개 일봉 기준입니다."}
 
 
@@ -114,6 +128,7 @@ def attach_catalog_themes(report: dict, catalog: dict, news: list[dict], benchma
         leaders = sorted(members, key=lambda row: (-row["return_1d"], -(row["turnover"] or 0), row["symbol"]))[:10]
         themes.append({"id": key, "label": labels.get(key, key), "date": day, "count": len(members),
                        "expected_count": len(listed), "return_1d": value,
+                       **weekly_theme_metrics((row["symbol"] for row in listed), ranked, benchmark_date),
                        "relative": value - benchmark_return if value is not None and day and day == benchmark_date and benchmark_return is not None else None,
                        "breadth": 100 * sum(row["return_1d"] > 0 for row in members) / len(members) if members else None,
                        "estimated_turnover": turnover, "turnover_coverage": len(amounts),
@@ -137,7 +152,7 @@ def attach_catalog_themes(report: dict, catalog: dict, news: list[dict], benchma
             " 시세 확보 종목의 등락률 평균이며 거래대금은 가격×거래량 추정치입니다."
             " 여러 테마에 속한 종목은 테마별로 집계합니다." + funds)
     report["theme_board"] = {"themes": themes, "news": [item for item in news if item.get("market") == report["market"]],
-                             "benchmark": (report.get("benchmark") or {}).get("name"), "note": note,
+                             "benchmark": (report.get("benchmark") or {}).get("name"), "weekly_date": benchmark_date, "note": note,
                              "observed_at": (catalog.get("quote_observed_at") or catalog["observed_at"]) if has_bulk_quotes else None}
 
 
