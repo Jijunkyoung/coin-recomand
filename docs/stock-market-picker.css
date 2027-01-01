@@ -1,8 +1,9 @@
 .stock-market-picker { display: inline-flex; flex-shrink: 0; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 9px; }
-.stock-market-picker button {
+.stock-market-picker :is(button, a) {
   min-width: 49px; min-height: 34px; padding: 4px 9px; border: 1px solid transparent; border-radius: 6px;
   background: transparent; color: var(--muted); font: inherit; font-size: .8rem; font-weight: 700; cursor: pointer;
 }
-.stock-market-picker button:hover,
-.stock-market-picker button[aria-pressed="true"] { background: rgba(77, 141, 255, .16); color: var(--text); }
-.stock-market-picker button[aria-pressed="true"] { border-color: #5277ad; }
+.stock-market-picker a { display: inline-flex; justify-content: center; align-items: center; text-decoration: none; }
+.stock-market-picker :is(button, a):hover,
+.stock-market-picker :is([aria-pressed="true"], [aria-current="page"]) { background: rgba(77, 141, 255, .16); color: var(--text); }
+.stock-market-picker :is([aria-pressed="true"], [aria-current="page"]) { border-color: #5277ad; }

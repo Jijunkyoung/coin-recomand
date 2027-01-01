@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>주식 전략 연구실 · Market Signal Desk</title>
-  <link rel="stylesheet" href="styles.css?v=nav-type-1"><link rel="stylesheet" href="research.css?v=stock-lab-2"><link rel="stylesheet" href="stock-market-picker.css?v=1">
+  <link rel="stylesheet" href="styles.css?v=nav-type-1"><link rel="stylesheet" href="research.css?v=stock-lab-3"><link rel="stylesheet" href="stock-market-picker.css?v=2">
   <script src="stock-lab.js?v=2" defer></script>
 </head>
 <body>
@@ -11,11 +11,14 @@
 <nav class="market-nav" aria-label="시장 페이지"><a href="index.html">코인</a><a href="stock-lab.html" aria-current="page">전략 연구실</a><a href="stocks.html">주식탐색</a><a href="stocks.html#investments">내투자현황</a></nav>
 <main class="stock-lab">
   <div class="lab-toolbar">
-    <div class="stock-market-picker" role="group" aria-label="연구 대상 시장">
+    <nav class="stock-market-picker" aria-label="전략 연구실 자산 선택">
+      <a href="research.html">코인</a>
+      <a href="stock-lab.html" aria-current="page">주식</a>
+    </nav>
+    <div class="stock-market-picker" role="group" aria-label="주식 연구 대상 시장">
       <button type="button" data-lab-market="kr" aria-pressed="true">국내</button>
       <button type="button" data-lab-market="us" aria-pressed="false">미국</button>
     </div>
-    <a href="research.html">코인 전략 연구실</a>
   </div>
   <p id="labStatus" role="status">주식 추천 추적자료를 불러오는 중입니다.</p>
   <section class="panel" aria-labelledby="resultsTitle">
