@@ -44,7 +44,7 @@ select { background:var(--surface-2); color:var(--text); padding:8px; border:1px
 @media(max-width:760px) { .surge-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } .surge-heading { align-items:center; } }
 @media(max-width:900px) { .final-surge-cards { grid-template-columns:1fr; } }
 
-.lab-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.lab-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 16px; }
 .stock-lab a, .stock-lab summary { color: var(--cyan); }
 .stock-lab summary { cursor: pointer; }
 .stock-lab table { min-width: 560px; }
