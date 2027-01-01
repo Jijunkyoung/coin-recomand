@@ -434,6 +434,9 @@ def generate_stock_reports(settings_path: str | Path = "config/stocks.json", out
     from .stock_public_research import collect_public_research, load_public_cache
     public_research = collect_public_research(reports, settings, cache=load_public_cache(output))
     (output / "stock-research.json").write_text(json.dumps(public_research, ensure_ascii=False, indent=2), encoding="utf-8")
+    if os.getenv("STOCK_RESEARCH_ENABLED") == "true":
+        from .stock_strategy import update_reports
+        update_reports(reports, public_research, int(settings.get("recommendation_count", 5)), output)
     try:
         news_issues = collect_stock_news(holdings, sector_ids, settings)
     except Exception as exc:
