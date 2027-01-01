@@ -8,7 +8,13 @@
   const horizons = ['1', '5', '20'];
   const sourceLink = event => /^https:\/\/(?:www\.sec\.gov|dart\.fss\.or\.kr)\//.test(event.url)
     ? `<a href="${escape(event.url)}" target="_blank" rel="noopener noreferrer">${escape(event.label)}</a>` : escape(event.label);
-  let market = new URLSearchParams(location.search).get('market') === 'us' ? 'us' : 'kr';
+  const buttons = document.querySelectorAll('[data-lab-market]');
+  const marketPreference = 'stock-page-market-v1';
+  const requestedMarket = new URLSearchParams(location.search).get('market');
+  let savedMarket;
+  try { savedMarket = localStorage.getItem(marketPreference); } catch {}
+  let market = requestedMarket === 'kr' || requestedMarket === 'us'
+    ? requestedMarket : savedMarket === 'us' ? 'us' : 'kr';
   let data;
 
   function evidence(item) {
@@ -20,12 +26,18 @@
   }
 
   function render() {
-    for (const button of document.querySelectorAll('[data-lab-market]')) {
+    for (const button of buttons) {
       button.setAttribute('aria-pressed', String(button.dataset.labMarket === market));
     }
     const lab = data?.markets?.[market];
-    if (!lab) return;
-    $('labStatus').textContent = `누적 추천 ${lab.tracked}건 · 갱신 ${stamp(data.updated_at)} KST`;
+    if (!data) return;
+    const marketName = market === 'us' ? '미국' : '국내';
+    if (!lab) {
+      $('labStatus').textContent = `${marketName} 시장의 주식 추천 추적자료가 없습니다.`;
+      for (const id of ['labSummary', 'labModel', 'labWeights', 'labRecent']) $(id).replaceChildren();
+      return;
+    }
+    $('labStatus').textContent = `${marketName} · 누적 추천 ${lab.tracked}건 · 갱신 ${stamp(data.updated_at)} KST`;
     $('labSummary').innerHTML = horizons.map(days => {
       const result = lab.outcomes[days];
       return `<tr><th scope="row">${days}거래일</th><td>${result.count}</td><td>${result.missing}</td>
@@ -48,8 +60,20 @@
     </tr>`).join('') || '<tr><td colspan="6">아직 기록된 추천이 없습니다.</td></tr>';
   }
 
-  for (const button of document.querySelectorAll('[data-lab-market]')) {
-    button.addEventListener('click', () => { market = button.dataset.labMarket; render(); });
+  function saveMarket() {
+    try { localStorage.setItem(marketPreference, market); } catch {}
+  }
+
+  if (requestedMarket === 'kr' || requestedMarket === 'us') saveMarket();
+  for (const button of buttons) {
+    button.addEventListener('click', () => {
+      market = button.dataset.labMarket;
+      saveMarket();
+      const url = new URL(location.href);
+      url.searchParams.set('market', market);
+      history.replaceState(history.state, '', url);
+      render();
+    });
   }
   render();
   fetch('data/stock-strategy.json', {cache:'no-store'}).then(response => {
