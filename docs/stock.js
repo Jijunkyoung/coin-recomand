@@ -50,7 +50,7 @@ function bands(values, period=20){const middle=Array(values.length).fill(null),u
 function decisionClass(value){return value==="분할매수 후보"?"buy":value==="보류"?"hold":"watch"}
 function renderCard(stock, index, stockMarket) {
   const card=document.createElement("article"); card.className="coin-card stock-card clickable-card"; card.tabIndex=0; card.setAttribute("role","button");
-  card.innerHTML=`<div class="coin-top"><div><span class="rank">#${index+1}</span><h3>${escapeHTML(stock.name)}</h3><p class="ticker">${escapeHTML(stock.symbol)} · ${currency(stock.price, stockMarket)} <span class="price-change ${Number(stock.return_1d)>=0?"up":"down"}">${pct(stock.return_1d)}</span></p></div><span class="decision ${decisionClass(stock.decision)}">${escapeHTML(stock.decision)}</span></div><div class="coin-score"><strong>${stock.score}</strong><span>점</span><div class="score-bar"><i style="width:${stock.score}%"></i></div></div><canvas height="58"></canvas><div class="coin-metrics">${metric("일간",pct(stock.return_1d))}${metric("RSI",fmt(stock.rsi,1))}${metric("MACD",fmt(stock.macd_histogram,3))}${metric("7일",pct(stock.return_7d))}${metric("30일",pct(stock.return_30d))}${metric("거래량",stock.volume_ratio==null?"—":`${fmt(stock.volume_ratio,2)}×`)}${metric("변동성",pct(stock.volatility))}</div><div class="coin-copy"><h4>선정 근거</h4><ul>${(stock.reasons||[]).slice(0,4).map(x=>`<li>${escapeHTML(x)}</li>`).join("")}</ul><h4 class="risk-title">위험 확인</h4><ul>${(stock.risks?.length?stock.risks:["뚜렷한 정량 위험 신호 없음"]).slice(0,3).map(x=>`<li>${escapeHTML(x)}</li>`).join("")}</ul></div><span class="detail-hint">상세차트 보기 ↗</span>`;
+  card.innerHTML=`<div class="coin-top"><div><span class="rank">#${index+1}</span><h3>${escapeHTML(stock.name)}</h3><p class="ticker">${escapeHTML(stock.symbol)} · ${currency(stock.price, stockMarket)} <span class="price-change ${Number(stock.return_1d)>=0?"up":"down"}">${pct(stock.return_1d)}</span></p></div><span class="decision ${decisionClass(stock.decision)}">${escapeHTML(stock.decision)}</span></div><div class="coin-score"><strong>${stock.score}</strong><span>점</span><div class="score-bar"><i style="width:${stock.score}%"></i></div></div><canvas height="58"></canvas><div class="coin-metrics">${metric("일간",pct(stock.return_1d))}${metric("RSI",fmt(stock.rsi,1))}${metric("MACD",fmt(stock.macd_histogram,3))}${metric("7일",pct(stock.return_7d))}${metric("30일",pct(stock.return_30d))}${metric("거래량",stock.volume_ratio==null?"—":`${fmt(stock.volume_ratio,2)}×`)}${metric("변동성",pct(stock.volatility))}</div><div class="coin-copy">${stock.learning_adjustment ? `<p>추적학습 보정 ${stock.learning_adjustment > 0 ? '+' : ''}${fmt(stock.learning_adjustment, 1)}점</p>` : ""}<h4>선정 근거</h4><ul>${(stock.reasons||[]).slice(0,4).map(x=>`<li>${escapeHTML(x)}</li>`).join("")}</ul><h4 class="risk-title">위험 확인</h4><ul>${(stock.risks?.length?stock.risks:["뚜렷한 정량 위험 신호 없음"]).slice(0,3).map(x=>`<li>${escapeHTML(x)}</li>`).join("")}</ul></div><span class="detail-hint">상세차트 보기 ↗</span>`;
   const open=()=>openChart(stock, stockMarket); card.addEventListener("click",open); card.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();open()}});
   requestAnimationFrame(()=>drawLine($("canvas",card),stock.sparkline,stock.return_30d>=0?"#31d8c5":"#ff6b78")); return card;
 }
@@ -409,6 +409,10 @@ function renderOverview(data) {
 function renderRecommendations(data, stockMarket) {
   const cards = $("#recommendations");
   $("#screenedCount").textContent = data.screened ?? 0;
+  const learningStatus = $("#stockLearningStatus");
+  if (learningStatus) learningStatus.textContent = data.strategy_research?.status || "";
+  const strategyLink = $("#stockStrategyLink");
+  if (strategyLink) strategyLink.href = `stock-lab.html?market=${stockMarket}`;
   const stocks = data.recommendations || [];
   cards.replaceChildren(...stocks.map((stock, index) => renderCard(stock, index, stockMarket)));
   if (!stocks.length) {

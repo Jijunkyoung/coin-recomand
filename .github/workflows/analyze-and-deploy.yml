@@ -112,8 +112,16 @@ jobs:
           GH_API_TOKEN: ${{ github.token }}
           RESEARCH_ALLOW_BOOTSTRAP: ${{ ((github.event_name == 'workflow_dispatch' && inputs.initialize_research) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[initialize-research]'))) && 'true' || 'false' }}
         run: python scripts/restore_research.py
+      - name: Restore stock research ledger
+        id: stock_research_restore
+        continue-on-error: true
+        env:
+          GH_API_TOKEN: ${{ github.token }}
+          RESEARCH_ALLOW_BOOTSTRAP: ${{ ((github.event_name == 'workflow_dispatch' && inputs.initialize_research) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[initialize-stock-research]'))) && 'true' || 'false' }}
+        run: python scripts/restore_research.py --stocks
       - name: Generate latest analysis
         env:
+          STOCK_RESEARCH_ENABLED: ${{ steps.stock_research_restore.outcome == 'success' && 'true' || 'false' }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           KIS_SCHEDULER_KEY: ${{ secrets.KIS_SCHEDULER_KEY }}
           COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
@@ -173,6 +181,14 @@ jobs:
         with:
           name: research-ledger-v1
           path: research-state/state.json
+          retention-days: 90
+          if-no-files-found: error
+      - name: Preserve stock research ledger
+        if: steps.stock_research_restore.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: stock-research-ledger-v1
+          path: research-state/stock-state.json
           retention-days: 90
           if-no-files-found: error
       - name: Configure GitHub Pages
